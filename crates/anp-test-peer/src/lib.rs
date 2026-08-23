@@ -1,16 +1,25 @@
-use axum::{extract::State, http::StatusCode, routing::post, Json, Router};
+use anp::authentication::http_signatures::verify_http_message_signature;
+use axum::{
+    extract::State,
+    http::{HeaderMap, StatusCode},
+    routing::post,
+    Json, Router,
+};
+use base64::Engine;
+use ed25519_dalek::SigningKey;
 use protocol_anp_profile::{
     MessageEnvelope, MessageId, OperationId, Seq, TaskAccepted, TaskCompleted, TaskEvent, TaskId,
     TaskProgress,
 };
 use serde::{Deserialize, Serialize};
-use std::net::TcpListener;
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use uuid::Uuid;
 
 /// JSON-RPC request envelope.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct JsonRpcRequest {
     #[allow(dead_code)]
     jsonrpc: String,
@@ -74,6 +83,9 @@ struct PeerInner {
     events: Vec<TaskEvent>,
     #[allow(dead_code)]
     scenario: Scenario,
+    signing_key: SigningKey,
+    did: String,
+    verify_signatures: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -83,6 +95,21 @@ pub enum Scenario {
     InvokeCancel,
     ProvideInputThenComplete,
     UnsupportedCapability,
+}
+
+/// Result of starting a test peer — callers use `url` to connect and
+/// `handle` to shut it down.
+pub struct PeerHandle {
+    pub url: String,
+    pub did: String,
+    pub signing_key: SigningKey,
+    handle: tokio::task::JoinHandle<()>,
+}
+
+impl PeerHandle {
+    pub async fn shutdown(self) {
+        self.handle.abort();
+    }
 }
 
 fn make_progress_event(
@@ -116,14 +143,88 @@ fn make_completed_event(task_id: &str, operation_id: &str, seq: Seq) -> TaskEven
     })
 }
 
+fn build_did_document(did: &str, pub_key_b64: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": did,
+        "authentication": [{
+            "id": format!("{did}#key-1"),
+            "type": "JsonWebKey2020",
+            "controller": did,
+            "publicKeyJwk": {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "x": pub_key_b64,
+            },
+        }]
+    })
+}
+
 impl PeerState {
-    fn new(scenario: Scenario) -> Self {
+    fn new(scenario: Scenario, signing_key: SigningKey, did: String) -> Self {
         Self {
             inner: Arc::new(RwLock::new(PeerInner {
                 task_counter: 0,
                 events: vec![],
                 scenario,
+                signing_key,
+                did,
+                verify_signatures: true,
             })),
+        }
+    }
+
+    async fn did_document_json(&self) -> serde_json::Value {
+        let inner = self.inner.read().await;
+        let pub_key_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(inner.signing_key.verifying_key().as_bytes());
+        build_did_document(&inner.did, &pub_key_b64)
+    }
+
+    async fn verify_signature(
+        &self,
+        headers: &HeaderMap,
+        method: &str,
+        uri: &str,
+        body: Option<&[u8]>,
+    ) -> Result<(), StatusCode> {
+        let inner = self.inner.read().await;
+        if !inner.verify_signatures {
+            return Ok(());
+        }
+
+        // Extract signature headers.
+        let mut sig_headers = BTreeMap::new();
+        for (name, value) in headers.iter() {
+            let name_lower = name.as_str().to_string();
+            if name_lower == "signature-input"
+                || name_lower == "signature"
+                || name_lower == "content-digest"
+            {
+                if let Ok(v) = value.to_str() {
+                    sig_headers.insert(name_lower, v.to_string());
+                }
+            }
+        }
+
+        if sig_headers.is_empty() {
+            tracing::warn!("no signature headers found — rejecting");
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+
+        let did_doc = self.did_document_json().await;
+
+        let verify_result =
+            verify_http_message_signature(&did_doc, method, uri, &sig_headers, body);
+
+        match verify_result {
+            Ok(_metadata) => {
+                tracing::info!("signature verification passed");
+                Ok(())
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "signature verification failed");
+                Err(StatusCode::UNAUTHORIZED)
+            }
         }
     }
 
@@ -229,13 +330,71 @@ impl PeerState {
             id: serde_json::Value::Null,
         })
     }
+
+    async fn handle_get_capabilities(&self) -> Json<JsonRpcResponse> {
+        Json(JsonRpcResponse {
+            jsonrpc: "2.0".into(),
+            result: serde_json::json!({
+                "capabilities": [
+                    "agent-connector.anp-task.v1",
+                    "agent-connector.anp-task.v1#resume",
+                    "direct.send",
+                ],
+            }),
+            id: serde_json::Value::Null,
+        })
+    }
+
+    async fn handle_negotiate(&self, params: serde_json::Value) -> Json<JsonRpcResponse> {
+        let profiles = params
+            .get("profiles")
+            .and_then(|p| p.as_array())
+            .cloned()
+            .unwrap_or_default();
+
+        let accepted = profiles
+            .iter()
+            .any(|p| p.as_str() == Some("agent-connector.anp-task.v1"));
+
+        Json(JsonRpcResponse {
+            jsonrpc: "2.0".into(),
+            result: serde_json::json!({
+                "accepted": accepted,
+                "profile_id": if accepted { "agent-connector.anp-task.v1" } else { "" },
+            }),
+            id: serde_json::Value::Null,
+        })
+    }
 }
 
 async fn rpc_handler(
     State(state): State<PeerState>,
+    headers: HeaderMap,
+    uri: axum::extract::OriginalUri,
     Json(req): Json<JsonRpcRequest>,
 ) -> (StatusCode, Json<JsonRpcResponse>) {
     tracing::info!(method = %req.method, "peer received RPC");
+
+    // Verify HTTP Message Signature.
+    let body_bytes = serde_json::to_vec(&req).unwrap_or_default();
+    if let Err(status) = state
+        .verify_signature(&headers, "POST", uri.0.path(), Some(&body_bytes))
+        .await
+    {
+        return (
+            status,
+            Json(JsonRpcResponse {
+                jsonrpc: "2.0".into(),
+                result: serde_json::json!({
+                    "error": {
+                        "code": -32001,
+                        "message": "HTTP Message Signature verification failed"
+                    }
+                }),
+                id: serde_json::Value::Null,
+            }),
+        );
+    }
 
     match req.method.as_str() {
         "task.invoke" => {
@@ -254,6 +413,8 @@ async fn rpc_handler(
             let params: TaskProvideInputParams = serde_json::from_value(req.params).unwrap();
             (StatusCode::OK, state.handle_provide_input(params).await)
         }
+        "anp.get_capabilities" => (StatusCode::OK, state.handle_get_capabilities().await),
+        "anp.negotiate" => (StatusCode::OK, state.handle_negotiate(req.params).await),
         other => {
             tracing::warn!(method = %other, "unsupported method");
             (
@@ -273,24 +434,69 @@ async fn rpc_handler(
     }
 }
 
-pub async fn start_peer(scenario: Scenario) -> (String, tokio::task::JoinHandle<()>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    let url = format!("http://{addr}");
+async fn did_handler(State(state): State<PeerState>) -> Json<serde_json::Value> {
+    Json(state.did_document_json().await)
+}
 
-    let state = PeerState::new(scenario);
+/// Configuration for the test peer.
+pub struct TestPeerConfig {
+    pub scenario: Scenario,
+    pub verify_signatures: bool,
+}
+
+impl Default for TestPeerConfig {
+    fn default() -> Self {
+        Self {
+            scenario: Scenario::InvokeComplete,
+            verify_signatures: true,
+        }
+    }
+}
+
+/// Start the test peer on an ephemeral port.
+///
+/// Returns a [`PeerHandle`] with the URL, DID, signing key, and a handle
+/// to shut down the server.
+pub async fn start_peer_with_config(config: TestPeerConfig) -> PeerHandle {
+    let signing_key = SigningKey::generate(&mut rand::rngs::OsRng);
+    let pub_key_b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(signing_key.verifying_key().as_bytes());
+    let did = format!("did:anp:local:peer-{}", &pub_key_b64[..8]);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr: SocketAddr = listener.local_addr().unwrap();
+    let url = format!("http://{addr}/rpc");
+
+    let state = PeerState::new(config.scenario, signing_key.clone(), did.clone());
+    {
+        let mut inner = state.inner.write().await;
+        inner.verify_signatures = config.verify_signatures;
+    }
+
     let app = Router::new()
         .route("/rpc", post(rpc_handler))
+        .route("/did", axum::routing::get(did_handler))
         .with_state(state);
 
     let handle = tokio::spawn(async move {
-        axum::serve(
-            tokio::net::TcpListener::from_std(listener).unwrap(),
-            app.into_make_service(),
-        )
-        .await
-        .unwrap();
+        axum::serve(listener, app.into_make_service())
+            .await
+            .unwrap();
     });
 
-    (url, handle)
+    PeerHandle {
+        url,
+        did,
+        signing_key,
+        handle,
+    }
+}
+
+/// Start the test peer with default config (InvokeComplete, verify signatures on).
+pub async fn start_peer(scenario: Scenario) -> PeerHandle {
+    start_peer_with_config(TestPeerConfig {
+        scenario,
+        verify_signatures: true,
+    })
+    .await
 }
