@@ -41,4 +41,16 @@ pub trait AnpTransport: Send + Sync {
     /// An [`AnpAccepted`] confirms delivery/acceptance at the substrate
     /// level only, not task completion.
     async fn send(&self, peer: &VerifiedAnpPeer, message: AnpMessage) -> AnpResult<AnpAccepted>;
+
+    /// Send a JSON-RPC request and return the full response payload.
+    ///
+    /// Unlike [`send`](Self::send), which returns only an acceptance
+    /// receipt, this method returns the JSON-RPC `result` field so the
+    /// caller can inspect task-level responses (e.g. `task.accepted`,
+    /// `task.events`).
+    async fn send_and_receive(
+        &self,
+        peer: &VerifiedAnpPeer,
+        message: AnpMessage,
+    ) -> AnpResult<serde_json::Value>;
 }

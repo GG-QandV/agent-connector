@@ -373,6 +373,26 @@ impl AnpTransport for RealAnpTransport {
             message_id: message.message_id,
         })
     }
+
+    async fn send_and_receive(
+        &self,
+        peer: &VerifiedAnpPeer,
+        message: AnpMessage,
+    ) -> AnpResult<serde_json::Value> {
+        let params = serde_json::json!({
+            "message_id": message.message_id.0,
+            "kind": message.kind,
+            "body": match &message.body {
+                AnpMessageBody::Json(j) => serde_json::json!({"type": "json", "data": j}),
+                AnpMessageBody::Binary(b) => {
+                    let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
+                    serde_json::json!({"type": "binary", "data": hex})
+                }
+            },
+        });
+
+        self.signed_request(peer, "direct.send", params).await
+    }
 }
 
 /// Check if an endpoint refers to localhost.
