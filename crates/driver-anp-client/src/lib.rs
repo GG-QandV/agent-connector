@@ -28,7 +28,7 @@ use tokio::sync::{mpsc, RwLock};
 use tokio::time::Duration;
 use tracing::debug;
 
-use crate::state::{transition, AnpClientState};
+pub use crate::state::{transition, AnpClientState};
 
 mod state;
 

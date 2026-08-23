@@ -20,6 +20,7 @@ members = [
     "crates/anp-transport",
     "crates/protocol-anp-profile",
     "crates/driver-anp-client",
+    "crates/anp-test-peer",
 ]
 
 [workspace.package]
@@ -83,6 +84,7 @@ driver-acp-client = { path = "crates/driver-acp-client" }
 anp-transport = { path = "crates/anp-transport" }
 protocol-anp-profile = { path = "crates/protocol-anp-profile" }
 driver-anp-client = { path = "crates/driver-anp-client" }
+anp-test-peer = { path = "crates/anp-test-peer" }
 memory-task-store = { path = "crates/memory-task-store" }
 sqlite-task-store-adapter = { path = "crates/sqlite-task-store-adapter" }
 postgres-task-store-adapter = { path = "crates/postgres-task-store-adapter" }
