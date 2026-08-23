@@ -21,3 +21,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 anp-test-peer.workspace = true
+anp-transport = { workspace = true, features = ["anp"] }
+chrono.workspace = true
+anp-sdk = { package = "anp", git = "https://github.com/agent-network-protocol/AgentConnect", rev = "aaca169c3e5b051e48875b023b60364a1dd93022", default-features = false, features = ["jwt-pem", "network"] }
+reqwest.workspace = true

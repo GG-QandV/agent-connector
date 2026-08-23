@@ -20,6 +20,7 @@ fn task_expected() -> VerifiedAnpPeer {
         identity: task_peer(),
         trust: TrustLevel::InsecureDev,
         did_document: None,
+        endpoint: String::new(),
     }
 }
 

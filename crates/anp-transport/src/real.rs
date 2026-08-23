@@ -99,6 +99,68 @@ impl RealAnpTransport {
         }
     }
 
+    /// Fetch the DID document from a peer's `/did` endpoint.
+    ///
+    /// Used to obtain the peer's public key for HTTP Message Signature
+    /// verification without performing full DID resolution.
+    pub async fn fetch_did_document(&self, peer_endpoint: &str) -> AnpResult<serde_json::Value> {
+        // Strip trailing path segments (e.g. /rpc) to get the base URL.
+        let base = peer_endpoint
+            .trim_end_matches('/')
+            .rsplit_once('/')
+            .map(|(base, _)| base)
+            .unwrap_or(peer_endpoint);
+        let did_url = format!("{}/did", base);
+        let resp = self
+            .client
+            .get(&did_url)
+            .send()
+            .await
+            .map_err(|e| AnpError::Transport(format!("failed to fetch DID doc: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(AnpError::Transport(format!(
+                "DID doc fetch failed: HTTP {}",
+                resp.status()
+            )));
+        }
+        resp.json()
+            .await
+            .map_err(|e| AnpError::Transport(format!("invalid DID doc JSON: {e}")))
+    }
+
+    /// Connect to a peer using InsecureDev policy, fetching DID doc from `/did`.
+    ///
+    /// This combines InsecureDev trust (no HTTPS/DID-method resolution) with
+    /// real DID document retrieval for HTTP Message Signature signing.
+    /// Useful for E2E tests against local test peers.
+    pub async fn connect_dev(&self, peer: PeerRef) -> AnpResult<VerifiedAnpPeer> {
+        let endpoint = peer.endpoint.clone();
+        let did = peer
+            .expected_did
+            .clone()
+            .or_else(|| self.config.expected_identity.did.clone().into())
+            .unwrap_or_default();
+
+        // Fetch DID document from the peer's /did endpoint for signature signing.
+        let did_document = match self.fetch_did_document(&endpoint).await {
+            Ok(doc) => Some(doc),
+            Err(e) => {
+                debug!(error = %e, "failed to fetch DID doc from peer, proceeding without");
+                None
+            }
+        };
+
+        Ok(VerifiedAnpPeer {
+            identity: PeerIdentity {
+                did,
+                key_fingerprint: String::new(),
+            },
+            trust: TrustLevel::InsecureDev,
+            did_document,
+            endpoint,
+        })
+    }
+
     /// Resolve peer DID document and verify identity per security policy §2.
     ///
     /// Returns the resolved endpoint, peer identity, and DID document on success.
@@ -232,7 +294,7 @@ impl RealAnpTransport {
             };
             anp_sdk::authentication::http_signatures::generate_http_signature_headers(
                 did_doc,
-                &peer.identity.did, // target URI (placeholder — real impl uses resolved endpoint)
+                &peer.endpoint, // target URI — the actual HTTP endpoint
                 "POST",
                 self.key_provider.private_key(),
                 Some(&existing),
@@ -249,7 +311,7 @@ impl RealAnpTransport {
 
         let mut request = self
             .client
-            .post(&peer.identity.did) // placeholder — real impl uses resolved endpoint
+            .post(&peer.endpoint)
             .header("Content-Type", "application/json");
 
         // Attach signature headers.
@@ -304,6 +366,7 @@ impl AnpTransport for RealAnpTransport {
             identity,
             trust,
             did_document,
+            endpoint,
         })
     }
 
@@ -379,19 +442,17 @@ impl AnpTransport for RealAnpTransport {
         peer: &VerifiedAnpPeer,
         message: AnpMessage,
     ) -> AnpResult<serde_json::Value> {
-        let params = serde_json::json!({
-            "message_id": message.message_id.0,
-            "kind": message.kind,
-            "body": match &message.body {
-                AnpMessageBody::Json(j) => serde_json::json!({"type": "json", "data": j}),
-                AnpMessageBody::Binary(b) => {
-                    let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
-                    serde_json::json!({"type": "binary", "data": hex})
-                }
-            },
-        });
+        let params = match &message.body {
+            AnpMessageBody::Json(j) => {
+                serde_json::from_str(j).unwrap_or(serde_json::json!({"raw": j}))
+            }
+            AnpMessageBody::Binary(b) => {
+                let hex: String = b.iter().map(|byte| format!("{byte:02x}")).collect();
+                serde_json::json!({"data": hex})
+            }
+        };
 
-        self.signed_request(peer, "direct.send", params).await
+        self.signed_request(peer, &message.kind, params).await
     }
 }
 

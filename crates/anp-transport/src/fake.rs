@@ -178,6 +178,7 @@ impl AnpTransport for FakeAnpTransport {
             identity: presented,
             trust: TrustLevel::InsecureDev,
             did_document: None,
+            endpoint: spec.endpoint.clone(),
         })
     }
 
