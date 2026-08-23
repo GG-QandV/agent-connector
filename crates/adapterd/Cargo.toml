@@ -9,6 +9,10 @@ repository.workspace = true
 name = "adapterd"
 path = "src/main.rs"
 
+[features]
+default = []
+anp = ["dep:driver-anp-client", "dep:anp-transport", "anp-transport/anp", "dep:chrono"]
+
 [dependencies]
 adapter-model.workspace = true
 adapter-core.workspace = true
@@ -31,6 +35,9 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+driver-anp-client = { workspace = true, optional = true }
+anp-transport = { workspace = true, optional = true }
+chrono = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = "3"
