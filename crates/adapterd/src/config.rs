@@ -480,6 +480,21 @@ impl Config {
                         agent.id
                     )));
                 }
+                // insecure_dev still requires an explicit expected identity:
+                // empty peer_did AND empty expected_key_ids means the transport
+                // falls back to `matches_expected` at runtime with no pin at
+                // all — reject at config validation instead (explicit refusal
+                // at startup, not a confusing runtime error).
+                if *trust_policy == AnpTrustPolicy::InsecureDev {
+                    let has_did = peer_did.as_deref().is_some_and(|d| !d.is_empty());
+                    let has_key = !expected_key_ids.is_empty();
+                    if !has_did && !has_key {
+                        return Err(ConfigError::Validation(format!(
+                            "agent {} trust_policy: insecure_dev requires peer_did or expected_key_ids (explicit expected identity is mandatory even in dev mode, see docs/anp-security-trust-policy.md §1)",
+                            agent.id
+                        )));
+                    }
+                }
                 // require_e2ee: true is rejected in Phase 0-5.
                 if *require_e2ee {
                     return Err(ConfigError::Validation(format!(
@@ -567,4 +582,90 @@ fn default_event_bytes() -> usize {
 }
 fn default_task_timeout() -> u64 {
     900
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Minimal Config with a single ANP agent.
+    fn anp_config(
+        trust_policy: AnpTrustPolicy,
+        peer_did: Option<&str>,
+        expected_key_ids: &[&str],
+        allow_insecure_dev: bool,
+    ) -> Config {
+        Config {
+            mode: Mode::Local,
+            storage: StorageConfig::default(),
+            runtime: RuntimeConfig::default(),
+            retention: RetentionConfig::default(),
+            auth: AuthConfig::default(),
+            agents: vec![AgentConfig {
+                id: "anp-agent".into(),
+                skills: vec![],
+                limits: AgentLimitsConfig::default(),
+                transport: AgentTransportConfig::Anp {
+                    endpoint: "https://peer.example/rpc".into(),
+                    peer_did: peer_did.map(String::from),
+                    trust_policy,
+                    expected_key_ids: expected_key_ids.iter().map(|s| s.to_string()).collect(),
+                    require_e2ee: false,
+                    private_key_env: "ANP_PRIVATE_KEY".into(),
+                    connect_timeout_ms: default_connect_timeout_ms(),
+                    request_timeout_ms: default_request_timeout_ms(),
+                    stream_idle_timeout_ms: default_stream_idle_timeout_ms(),
+                    reconnect_attempts: default_reconnect_attempts(),
+                    allow_insecure_dev,
+                },
+            }],
+        }
+    }
+
+    #[test]
+    fn insecure_dev_without_peer_did_or_key_ids_rejected() {
+        let config = anp_config(AnpTrustPolicy::InsecureDev, None, &[], true);
+        let err = config.validate().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("insecure_dev requires peer_did or expected_key_ids"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn insecure_dev_with_peer_did_accepted() {
+        let config = anp_config(
+            AnpTrustPolicy::InsecureDev,
+            Some("did:anp:dev:peer"),
+            &[],
+            true,
+        );
+        config
+            .validate()
+            .expect("peer_did must satisfy insecure_dev");
+    }
+
+    #[test]
+    fn insecure_dev_with_key_ids_accepted() {
+        let config = anp_config(AnpTrustPolicy::InsecureDev, None, &["k1"], true);
+        config
+            .validate()
+            .expect("expected_key_ids must satisfy insecure_dev");
+    }
+
+    #[test]
+    fn insecure_dev_still_requires_allow_insecure_dev_flag() {
+        let config = anp_config(
+            AnpTrustPolicy::InsecureDev,
+            Some("did:anp:dev:peer"),
+            &[],
+            false,
+        );
+        let err = config.validate().unwrap_err();
+        assert!(
+            err.to_string().contains("requires allow_insecure_dev"),
+            "unexpected error: {err}"
+        );
+    }
 }
