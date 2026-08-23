@@ -13,11 +13,15 @@ use adapter_core::{
     TokenGrant,
 };
 use adapter_store_contract::TaskStore;
+#[cfg(feature = "anp")]
+use anp_transport::{PemKeyProvider, RealAnpTransportConfig, TrustPolicy};
 use config::{
     A2aWireFormat, AgentTransportConfig, AuthConfig, Config, McpTransportConfig, StorageConfig,
 };
 use driver_a2a_client::{A2aClientConfig, A2aClientDriver, A2aWireFormat as DriverA2aWireFormat};
 use driver_acp_client::{AcpClientConfig, AcpClientDriver};
+#[cfg(feature = "anp")]
+use driver_anp_client::{AnpClientConfig, AnpClientDriver};
 use driver_http_sse::{Credential, HttpSseDriver, HttpSseDriverConfig};
 use driver_mcp::{McpDriver, McpDriverError, McpHttpConfig, McpStdioConfig};
 use driver_stdio::{StdioDriver, StdioDriverConfig};
@@ -455,6 +459,86 @@ async fn build_driver(
                 .map_err(|e| StartupError::Driver(e.to_string()))?;
             Ok(Arc::new(driver))
         }
+        #[cfg(feature = "anp")]
+        AgentTransportConfig::Anp {
+            endpoint,
+            peer_did,
+            trust_policy,
+            expected_key_ids,
+            private_key_env,
+            ..
+        } => {
+            // Resolve the private key PEM from environment.
+            let private_key_pem = env::var(private_key_env)
+                .map_err(|_| StartupError::MissingEnv(private_key_env.clone()))?;
+
+            // Map config trust policy to transport trust policy.
+            let transport_trust_policy = match trust_policy {
+                config::AnpTrustPolicy::PinnedDid => TrustPolicy::PinnedDid,
+                config::AnpTrustPolicy::PinnedKey => TrustPolicy::PinnedKey {
+                    expected_key_ids: expected_key_ids.clone(),
+                },
+                config::AnpTrustPolicy::InsecureDev => TrustPolicy::InsecureDev,
+            };
+
+            let transport_config = RealAnpTransportConfig {
+                trust_policy: transport_trust_policy,
+                expected_identity: anp_transport::PeerIdentity {
+                    did: peer_did.clone().unwrap_or_default(),
+                    key_fingerprint: expected_key_ids.first().cloned().unwrap_or_default(),
+                },
+                supported_profiles: vec!["agent-connector.anp-task.v1".to_string()],
+                negotiation_validity: chrono::Duration::seconds(300),
+            };
+
+            let key_provider =
+                Arc::new(PemKeyProvider::from_pem(&private_key_pem).map_err(|e| {
+                    StartupError::Driver(format!(
+                        "agent {} ANP private key parse failed: {e}",
+                        agent.id
+                    ))
+                })?);
+
+            let transport = anp_transport::RealAnpTransport::new(key_provider, transport_config);
+
+            let anp_config = AnpClientConfig {
+                endpoint: endpoint.clone(),
+                expected_did: peer_did.clone(),
+                expected_key_fingerprint: anp_expected_key_fingerprint(
+                    trust_policy,
+                    expected_key_ids,
+                ),
+                local_agent: agent.id.clone(),
+            };
+
+            let driver = AnpClientDriver::new(transport, anp_config);
+            Ok(Arc::new(driver))
+        }
+        #[cfg(not(feature = "anp"))]
+        AgentTransportConfig::Anp { .. } => Err(StartupError::Driver(format!(
+            "agent {} uses `driver: anp` but adapterd was built without the `anp` feature",
+            agent.id
+        ))),
+    }
+}
+
+/// Maps the ANP trust policy + expected_key_ids into the driver-level
+/// expected key fingerprint.
+///
+/// The driver passes this to `transport.connect(PeerRef { expected_key_fingerprint })`
+/// for peer key pinning. When a key is pinned by config (`pinned_key`), the
+/// fingerprint must be propagated — previously it was unconditionally `None`,
+/// which silently disabled key pinning at the driver boundary.
+#[cfg(feature = "anp")]
+fn anp_expected_key_fingerprint(
+    trust_policy: &config::AnpTrustPolicy,
+    expected_key_ids: &[String],
+) -> Option<String> {
+    match trust_policy {
+        config::AnpTrustPolicy::PinnedKey | config::AnpTrustPolicy::InsecureDev => {
+            expected_key_ids.first().cloned()
+        }
+        config::AnpTrustPolicy::PinnedDid => None,
     }
 }
 
@@ -597,5 +681,43 @@ mod env_file_tests {
         let dir = tempfile::tempdir().unwrap();
         let config_path = dir.path().join("adapter.yaml");
         load_env_files(config_path.to_str().unwrap());
+    }
+}
+
+#[cfg(all(test, feature = "anp"))]
+mod anp_driver_config_tests {
+    use super::*;
+
+    #[test]
+    fn pinned_key_propagates_expected_key_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::PinnedKey,
+            &["did:key:k1".to_string(), "did:key:k2".to_string()],
+        );
+        assert_eq!(fp.as_deref(), Some("did:key:k1"));
+    }
+
+    #[test]
+    fn pinned_did_has_no_key_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::PinnedDid,
+            &["did:key:k1".to_string()],
+        );
+        assert_eq!(fp, None);
+    }
+
+    #[test]
+    fn insecure_dev_with_key_ids_propagates_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::InsecureDev,
+            &["did:key:dev".to_string()],
+        );
+        assert_eq!(fp.as_deref(), Some("did:key:dev"));
+    }
+
+    #[test]
+    fn pinned_key_without_key_ids_yields_none() {
+        let fp = anp_expected_key_fingerprint(&config::AnpTrustPolicy::PinnedKey, &[]);
+        assert_eq!(fp, None);
     }
 }

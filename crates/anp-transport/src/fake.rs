@@ -177,6 +177,8 @@ impl AnpTransport for FakeAnpTransport {
         Ok(VerifiedAnpPeer {
             identity: presented,
             trust: TrustLevel::InsecureDev,
+            did_document: None,
+            endpoint: spec.endpoint.clone(),
         })
     }
 
@@ -218,6 +220,23 @@ impl AnpTransport for FakeAnpTransport {
         Ok(AnpAccepted {
             message_id: message.message_id,
         })
+    }
+
+    async fn send_and_receive(
+        &self,
+        peer: &VerifiedAnpPeer,
+        message: AnpMessage,
+    ) -> AnpResult<serde_json::Value> {
+        let _spec = self
+            .peers
+            .values()
+            .find(|s| s.did == peer.identity.did)
+            .ok_or_else(|| AnpError::NotConnected)?;
+        // Fake accepts any message, returns a generic accepted response.
+        Ok(serde_json::json!({
+            "message_id": message.message_id.0,
+            "accepted": true,
+        }))
     }
 }
 

@@ -61,3 +61,37 @@ agents:
   #   endpoint: https://agent.example.com
   #   token_env: AGENT_TOKEN
   #   allow_http_development: false
+
+  # # --- ANP (Agent-to-Agent Networking Protocol) ---
+  # # EXPERIMENTAL — requires `anp` feature at build time:
+  # #   cargo build --features anp
+  # #
+  # # Trust policy:
+  # #   pinned_did  — requires non-empty peer_did
+  # #   pinned_key  — requires non-empty expected_key_ids
+  # #   insecure_dev — tests/local only, requires allow_insecure_dev: true
+  # #
+  # # Security:
+  # #   - private_key_env must be an env var name, never a literal key
+  # #   - endpoint must use https (unless insecure_dev + allow_insecure_dev)
+  # #   - require_e2ee: true is NOT yet supported (see docs/anp-security-trust-policy.md §4)
+  # - id: anp-worker
+  #   skills: [code-review, search]
+  #   limits:
+  #     max_concurrent_tasks: 4
+  #     max_queued_tasks: 32
+  #     max_input_bytes: 1048576
+  #     max_event_bytes: 262144
+  #     default_timeout_seconds: 300
+  #   driver: anp
+  #   endpoint: https://peer.example/rpc
+  #   peer_did: did:wba:peer.example:agents:worker
+  #   trust_policy: pinned_did
+  #   expected_key_ids: []
+  #   require_e2ee: false
+  #   private_key_env: ANP_AGENT_PRIVATE_KEY_PEM
+  #   connect_timeout_ms: 5000
+  #   request_timeout_ms: 30000
+  #   stream_idle_timeout_ms: 60000
+  #   reconnect_attempts: 8
+  #   allow_insecure_dev: false

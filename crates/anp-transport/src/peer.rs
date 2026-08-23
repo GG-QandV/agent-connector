@@ -33,6 +33,12 @@ pub struct VerifiedAnpPeer {
     pub identity: PeerIdentity,
     /// Trust level under which the peer was verified.
     pub trust: TrustLevel,
+    /// Resolved DID document (needed for HTTP Message Signature signing).
+    /// `None` for fake/insecure-dev transports that don't do real signing.
+    pub did_document: Option<serde_json::Value>,
+    /// Resolved HTTP endpoint for this peer (e.g. `http://127.0.0.1:8080/rpc`).
+    /// Set by the transport during `connect` and used for subsequent requests.
+    pub endpoint: String,
 }
 
 /// Verified identity claims for an ANP peer.
