@@ -42,6 +42,58 @@ pub trait KeyProvider: Send + Sync {
     fn private_key(&self) -> &anp_sdk::PrivateKeyMaterial;
 }
 
+/// A [`KeyProvider`] that loads an Ed25519 private key from a PEM string.
+///
+/// Supports both PKCS#8 (`-----BEGIN PRIVATE KEY-----`) and raw Ed25519
+/// (`-----BEGIN ED25519 PRIVATE KEY-----`) PEM formats.
+pub struct PemKeyProvider {
+    private_key: anp_sdk::PrivateKeyMaterial,
+}
+
+impl PemKeyProvider {
+    /// Parse an Ed25519 private key from a PEM-encoded string.
+    pub fn from_pem(pem: &str) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let (_label, der) =
+            pem_rfc7468::decode_vec(pem.as_bytes()).map_err(|e| format!("invalid PEM: {e}"))?;
+
+        // Try PKCS#8 first (34 bytes: 12-byte prefix + 32-byte seed).
+        // Then try raw Ed25519 (32 bytes).
+        let seed = if der.len() == 34 {
+            // PKCS#8 Ed25519 private key: 302e020100300506032b657004220420 <32-byte seed>
+            if der.starts_with(&[
+                0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22,
+                0x04, 0x20,
+            ]) {
+                <[u8; 32]>::try_from(&der[16..48]).map_err(|_| "PKCS#8 key too short")?
+            } else {
+                return Err(
+                    "unsupported PEM key format (expected Ed25519 PKCS#8 or raw Ed25519)".into(),
+                );
+            }
+        } else if der.len() == 32 {
+            // Raw Ed25519 seed.
+            <[u8; 32]>::try_from(&der[..]).map_err(|_| "raw key too short")?
+        } else {
+            return Err(format!(
+                "unexpected key length {} bytes (expected 32 or 34)",
+                der.len()
+            )
+            .into());
+        };
+
+        let signing_key = ed25519_dalek::SigningKey::from_bytes(&seed);
+        Ok(Self {
+            private_key: anp_sdk::PrivateKeyMaterial::Ed25519(signing_key),
+        })
+    }
+}
+
+impl KeyProvider for PemKeyProvider {
+    fn private_key(&self) -> &anp_sdk::PrivateKeyMaterial {
+        &self.private_key
+    }
+}
+
 /// Configuration for [`RealAnpTransport`].
 #[derive(Debug)]
 pub struct RealAnpTransportConfig {

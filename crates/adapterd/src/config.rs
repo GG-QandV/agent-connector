@@ -225,10 +225,82 @@ pub enum AgentTransportConfig {
         #[serde(default)]
         working_dir: Option<PathBuf>,
     },
+    /// ANP (Agent-to-Agent Networking Protocol) клиент: outbound ANP
+    /// transport с negotiated `agent-connector.anp-task.v1` профилем.
+    /// EXPERIMENTAL — см. docs/anp-integration.md.
+    Anp {
+        /// ANP peer endpoint (e.g. `https://peer.example/rpc`).
+        endpoint: String,
+        /// Pinned peer DID for identity verification.
+        #[serde(default)]
+        peer_did: Option<String>,
+        /// Trust policy: `pinned_did` | `pinned_key` | `insecure_dev`.
+        #[serde(default = "default_anp_trust_policy")]
+        trust_policy: AnpTrustPolicy,
+        /// Expected key IDs from DID document `authentication` relationship.
+        /// Required and non-empty when `trust_policy: pinned_key`.
+        #[serde(default)]
+        expected_key_ids: Vec<String>,
+        /// Require E2EE for this connection.
+        /// Must be `false` in Phase 0-5 (E2EE is not implemented).
+        #[serde(default)]
+        require_e2ee: bool,
+        /// Environment variable name containing the private key PEM.
+        /// Never a literal key — only the env var name.
+        private_key_env: String,
+        /// Connection timeout in milliseconds.
+        #[serde(default = "default_connect_timeout_ms")]
+        connect_timeout_ms: u64,
+        /// Request timeout in milliseconds.
+        #[serde(default = "default_request_timeout_ms")]
+        request_timeout_ms: u64,
+        /// Stream idle timeout in milliseconds.
+        #[serde(default = "default_stream_idle_timeout_ms")]
+        stream_idle_timeout_ms: u64,
+        /// Number of reconnect attempts before giving up.
+        #[serde(default = "default_reconnect_attempts")]
+        reconnect_attempts: u32,
+        /// Allow `insecure_dev` trust policy. Tests and local dev only.
+        #[serde(default)]
+        allow_insecure_dev: bool,
+    },
 }
 
 fn default_a2a_timeout_seconds() -> u64 {
     30
+}
+
+/// ANP trust policy for outbound connections.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnpTrustPolicy {
+    /// Pinned DID: resolved endpoint must match configured endpoint.
+    #[default]
+    PinnedDid,
+    /// Pinned key: verification method key ID must be in expected list.
+    PinnedKey,
+    /// Tests and localhost only. Still requires explicit expected identity.
+    InsecureDev,
+}
+
+fn default_anp_trust_policy() -> AnpTrustPolicy {
+    AnpTrustPolicy::PinnedDid
+}
+
+fn default_connect_timeout_ms() -> u64 {
+    5000
+}
+
+fn default_request_timeout_ms() -> u64 {
+    30000
+}
+
+fn default_stream_idle_timeout_ms() -> u64 {
+    60000
+}
+
+fn default_reconnect_attempts() -> u32 {
+    8
 }
 
 /// Диалект A2A JSON-RPC для driver-a2a-client.
@@ -352,6 +424,66 @@ impl Config {
                 if !*allow_http_development && !endpoint.starts_with("https://") {
                     return Err(ConfigError::Validation(format!(
                         "agent {} A2A client endpoint must use https",
+                        agent.id
+                    )));
+                }
+            }
+            // ANP driver validation rules (Phase 5 §2.1).
+            if let AgentTransportConfig::Anp {
+                endpoint,
+                peer_did,
+                trust_policy,
+                expected_key_ids,
+                require_e2ee,
+                private_key_env,
+                allow_insecure_dev,
+                ..
+            } = &agent.transport
+            {
+                // Endpoint must use https unless insecure_dev with explicit flag.
+                if *trust_policy != AnpTrustPolicy::InsecureDev
+                    && !*allow_insecure_dev
+                    && !endpoint.starts_with("https://")
+                {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} ANP endpoint must use https (or set allow_insecure_dev: true for local testing)",
+                        agent.id
+                    )));
+                }
+                // insecure_dev requires explicit allow_insecure_dev flag.
+                if *trust_policy == AnpTrustPolicy::InsecureDev && !*allow_insecure_dev {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} trust_policy: insecure_dev requires allow_insecure_dev: true",
+                        agent.id
+                    )));
+                }
+                // private_key_env must be an env var name, not literal PEM.
+                if private_key_env.starts_with("-----BEGIN") {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} private_key_env must be an environment variable name, not a literal key",
+                        agent.id
+                    )));
+                }
+                // expected_key_ids required and non-empty when trust_policy: pinned_key.
+                if *trust_policy == AnpTrustPolicy::PinnedKey && expected_key_ids.is_empty() {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} trust_policy: pinned_key requires non-empty expected_key_ids",
+                        agent.id
+                    )));
+                }
+                // peer_did required and non-empty when trust_policy: pinned_did.
+                if *trust_policy == AnpTrustPolicy::PinnedDid
+                    && (peer_did.is_none() || peer_did.as_deref().unwrap_or("").is_empty())
+                {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} trust_policy: pinned_did requires a non-empty peer_did",
+                        agent.id
+                    )));
+                }
+                // require_e2ee: true is rejected in Phase 0-5.
+                if *require_e2ee {
+                    return Err(ConfigError::Validation(format!(
+                        "agent {} require_e2ee: true is not yet supported (see docs/anp-security-trust-policy.md §4)",
                         agent.id
                     )));
                 }

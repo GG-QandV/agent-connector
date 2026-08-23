@@ -13,11 +13,15 @@ use adapter_core::{
     TokenGrant,
 };
 use adapter_store_contract::TaskStore;
+#[cfg(feature = "anp")]
+use anp_transport::{PemKeyProvider, RealAnpTransportConfig, TrustPolicy};
 use config::{
     A2aWireFormat, AgentTransportConfig, AuthConfig, Config, McpTransportConfig, StorageConfig,
 };
 use driver_a2a_client::{A2aClientConfig, A2aClientDriver, A2aWireFormat as DriverA2aWireFormat};
 use driver_acp_client::{AcpClientConfig, AcpClientDriver};
+#[cfg(feature = "anp")]
+use driver_anp_client::{AnpClientConfig, AnpClientDriver};
 use driver_http_sse::{Credential, HttpSseDriver, HttpSseDriverConfig};
 use driver_mcp::{McpDriver, McpDriverError, McpHttpConfig, McpStdioConfig};
 use driver_stdio::{StdioDriver, StdioDriverConfig};
@@ -455,6 +459,67 @@ async fn build_driver(
                 .map_err(|e| StartupError::Driver(e.to_string()))?;
             Ok(Arc::new(driver))
         }
+        #[cfg(feature = "anp")]
+        AgentTransportConfig::Anp {
+            endpoint,
+            peer_did,
+            trust_policy,
+            expected_key_ids,
+            private_key_env,
+            connect_timeout_ms: _,
+            request_timeout_ms: _,
+            stream_idle_timeout_ms: _,
+            reconnect_attempts: _,
+            ..
+        } => {
+            // Resolve the private key PEM from environment.
+            let private_key_pem = env::var(private_key_env)
+                .map_err(|_| StartupError::MissingEnv(private_key_env.clone()))?;
+
+            // Map config trust policy to transport trust policy.
+            let transport_trust_policy = match trust_policy {
+                config::AnpTrustPolicy::PinnedDid => TrustPolicy::PinnedDid,
+                config::AnpTrustPolicy::PinnedKey => TrustPolicy::PinnedKey {
+                    expected_key_ids: expected_key_ids.clone(),
+                },
+                config::AnpTrustPolicy::InsecureDev => TrustPolicy::InsecureDev,
+            };
+
+            let transport_config = RealAnpTransportConfig {
+                trust_policy: transport_trust_policy,
+                expected_identity: anp_transport::PeerIdentity {
+                    did: peer_did.clone().unwrap_or_default(),
+                    key_fingerprint: String::new(),
+                },
+                supported_profiles: vec!["agent-connector.anp-task.v1".to_string()],
+                negotiation_validity: chrono::Duration::seconds(300),
+            };
+
+            let key_provider =
+                Arc::new(PemKeyProvider::from_pem(&private_key_pem).map_err(|e| {
+                    StartupError::Driver(format!(
+                        "agent {} ANP private key parse failed: {e}",
+                        agent.id
+                    ))
+                })?);
+
+            let transport = anp_transport::RealAnpTransport::new(key_provider, transport_config);
+
+            let anp_config = AnpClientConfig {
+                endpoint: endpoint.clone(),
+                expected_did: peer_did.clone(),
+                expected_key_fingerprint: None,
+                local_agent: agent.id.clone(),
+            };
+
+            let driver = AnpClientDriver::new(transport, anp_config);
+            Ok(Arc::new(driver))
+        }
+        #[cfg(not(feature = "anp"))]
+        AgentTransportConfig::Anp { .. } => Err(StartupError::Driver(format!(
+            "agent {} uses `driver: anp` but adapterd was built without the `anp` feature",
+            agent.id
+        ))),
     }
 }
 
