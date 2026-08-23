@@ -21,15 +21,19 @@ use anp_transport::{
 use async_trait::async_trait;
 use chrono::Utc;
 use protocol_anp_profile::{
-    MessageEnvelope, MessageId, OperationId, ProfileError, TaskCancel, TaskEvent,
-    TaskId as AnpTaskId, TaskInvoke, PROFILE_ID,
+    MessageEnvelope, MessageId, OperationId, ProfileError, Seq, TaskCancel, TaskEvent,
+    TaskEventsRequest, TaskId as AnpTaskId, TaskInvoke, TaskProvideInput, PROFILE_ID,
 };
 use tokio::sync::{mpsc, RwLock};
-use tracing::warn;
+use tokio::time::Duration;
+use tracing::debug;
 
 use crate::state::{transition, AnpClientState};
 
 mod state;
+
+/// Interval between `task.events` polls while a task is running.
+const EVENT_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 /// Driver errors.
 #[derive(Debug, thiserror::Error)]
@@ -73,7 +77,7 @@ pub struct AnpClientConfig {
 
 /// Profile-aware ANP client driver.
 pub struct AnpClientDriver<T: AnpTransport> {
-    transport: T,
+    transport: Arc<T>,
     config: AnpClientConfig,
     state: RwLock<AnpClientState>,
     peer: RwLock<Option<VerifiedAnpPeer>>,
@@ -96,7 +100,7 @@ impl<T: AnpTransport> AnpClientDriver<T> {
     ) -> Self {
         let id = format!("anp:{}", config.endpoint);
         Self {
-            transport,
+            transport: Arc::new(transport),
             config,
             state: RwLock::new(AnpClientState::Disconnected),
             peer: RwLock::new(None),
@@ -114,7 +118,10 @@ impl<T: AnpTransport> AnpClientDriver<T> {
 
     /// Consumes the driver and returns the underlying transport (tests).
     pub fn into_inner_transport(self) -> T {
-        self.transport
+        match Arc::try_unwrap(self.transport) {
+            Ok(t) => t,
+            Err(_) => panic!("transport Arc should be single-owned after driver consumed"),
+        }
     }
 
     /// The currently negotiated profile, if any.
@@ -377,8 +384,95 @@ impl StreamEvents for EventChannel {
     }
 }
 
+/// Polls the peer for new events via `task.events(after_seq)`.
+///
+/// Runs in a spawned task and feeds events into an `mpsc::Sender`.
+pub struct TransportEventPoller<T: AnpTransport> {
+    transport: Arc<T>,
+    peer: VerifiedAnpPeer,
+    anp_task_id: AnpTaskId,
+    operation_id: OperationId,
+    last_seq: Seq,
+    tx: mpsc::Sender<DriverEvent>,
+}
+
+impl<T: AnpTransport> TransportEventPoller<T> {
+    pub fn new(
+        transport: Arc<T>,
+        peer: VerifiedAnpPeer,
+        anp_task_id: AnpTaskId,
+        operation_id: OperationId,
+        tx: mpsc::Sender<DriverEvent>,
+    ) -> Self {
+        Self {
+            transport,
+            peer,
+            anp_task_id,
+            operation_id,
+            last_seq: 0,
+            tx,
+        }
+    }
+
+    /// Polls `task.events(after_seq)` and forwards events until a terminal
+    /// event is received or the channel is closed.
+    pub async fn run(&mut self) -> Result<(), AnpClientError> {
+        loop {
+            let events = self.poll_once().await?;
+            for ev in &events {
+                protocol_anp_profile::validation::validate_event(ev)?;
+                if ev.is_terminal() {
+                    if let Some(driver_event) = AnpClientDriver::<T>::translate_event(ev) {
+                        let _ = self.tx.send(driver_event).await;
+                    }
+                    return Ok(());
+                }
+                if let Some(driver_event) = AnpClientDriver::<T>::translate_event(ev) {
+                    if self.tx.send(driver_event).await.is_err() {
+                        return Ok(());
+                    }
+                }
+                if let Some(seq) = ev.seq() {
+                    if seq > self.last_seq {
+                        self.last_seq = seq;
+                    }
+                }
+            }
+            tokio::time::sleep(EVENT_POLL_INTERVAL).await;
+        }
+    }
+
+    async fn poll_once(&self) -> Result<Vec<TaskEvent>, AnpClientError> {
+        let message_id = MessageId::new();
+        let msg = AnpMessage {
+            message_id: AnpMessageId(message_id.0.clone()),
+            kind: "task.events".into(),
+            body: AnpMessageBody::Json(serde_json::to_string(&TaskEventsRequest {
+                envelope: MessageEnvelope::new(
+                    self.anp_task_id.clone(),
+                    self.operation_id.clone(),
+                    message_id,
+                ),
+                after_seq: self.last_seq,
+                payload: serde_json::json!({}),
+            })?),
+        };
+        let result = self.transport.send_and_receive(&self.peer, msg).await?;
+        let events: Vec<TaskEvent> = result
+            .get("events")
+            .and_then(|e| e.as_array())
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| serde_json::from_value(v.clone()).ok())
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(events)
+    }
+}
+
 #[async_trait]
-impl<T: AnpTransport> AgentDriver for AnpClientDriver<T> {
+impl<T: AnpTransport + 'static> AgentDriver for AnpClientDriver<T> {
     fn id(&self) -> &str {
         &self.id
     }
@@ -402,7 +496,7 @@ impl<T: AnpTransport> AgentDriver for AnpClientDriver<T> {
     async fn invoke(
         &self,
         task_id: TaskId,
-        _request: InvokeRequest,
+        request: InvokeRequest,
     ) -> Result<mpsc::Receiver<DriverEvent>, CoreError> {
         let state = self.state().await;
         if !state.allows_task_commands() {
@@ -410,9 +504,67 @@ impl<T: AnpTransport> AgentDriver for AnpClientDriver<T> {
                 "ANP task invoke requires `{PROFILE_ID}`; state is {state}"
             )));
         }
+        let peer = self
+            .peer_checked()
+            .await
+            .map_err(|e| CoreError::Driver(e.to_string()))?;
+        let negotiated = self
+            .negotiated
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| CoreError::Driver("no negotiated profile".into()))?;
+        let now = (self.clock)();
+        if negotiated.is_expired(now) {
+            return Err(CoreError::Driver(format!(
+                "negotiated profile expired at {}",
+                negotiated.valid_until
+            )));
+        }
+
+        let anp_task_id = AnpTaskId(task_id.to_string());
+        let operation_id = OperationId(request.idempotency_key.clone());
+        let message_id = MessageId::new();
+
+        let body_json = serde_json::to_string(&TaskInvoke {
+            envelope: MessageEnvelope::new(
+                anp_task_id.clone(),
+                operation_id.clone(),
+                message_id.clone(),
+            ),
+            agent: self.config.local_agent.clone(),
+            payload: serde_json::json!({
+                "input": request.input,
+                "context": request.context,
+            }),
+        })
+        .map_err(|e| CoreError::Driver(format!("serialize TaskInvoke: {e}")))?;
+
+        let invoke_msg = AnpMessage {
+            message_id: AnpMessageId(message_id.0),
+            kind: "task.invoke".into(),
+            body: AnpMessageBody::Json(body_json),
+        };
+
+        let _accepted = self
+            .transport
+            .send_and_receive(&peer, invoke_msg)
+            .await
+            .map_err(|e| CoreError::Driver(format!("task.invoke failed: {e}")))?;
+
+        debug!(task_id = %task_id, "task.invoke accepted, starting event poll");
+
         let (tx, rx) = mpsc::channel(32);
-        let _ = tx.send(DriverEvent::Accepted).await;
-        warn!(task_id = %task_id, "ANP driver invoke: outbound event streaming is not yet wired to a real peer transport; use send_invoke for now");
+
+        let transport = Arc::clone(&self.transport);
+        tokio::spawn(async move {
+            let mut poller =
+                TransportEventPoller::new(transport, peer, anp_task_id, operation_id, tx);
+            if let Err(e) = poller.run().await {
+                debug!(error = %e, "event poller terminated with error");
+            }
+        });
+
         Ok(rx)
     }
 
@@ -423,26 +575,84 @@ impl<T: AnpTransport> AgentDriver for AnpClientDriver<T> {
                 "ANP task cancel requires `{PROFILE_ID}`; state is {state}"
             )));
         }
-        // Correlation metadata lookup + wire cancel would go here once the
-        // inbound/outbound event plumbing lands. Explicitly NOT a no-op that
-        // pretends success.
-        let _ = self.remote_task_ids.read().await;
-        Err(CoreError::Driver(format!(
-            "ANP cancel not yet wired for local task {task_id}"
-        )))
+        let peer = self
+            .peer_checked()
+            .await
+            .map_err(|e| CoreError::Driver(e.to_string()))?;
+
+        let anp_task_id = self
+            .remote_task_ids
+            .read()
+            .await
+            .get(&task_id)
+            .cloned()
+            .unwrap_or_else(|| AnpTaskId(task_id.to_string()));
+
+        let operation_id = OperationId(format!("cancel-{}", uuid::Uuid::new_v4()));
+        let message_id = MessageId::new();
+
+        let body_json = serde_json::to_string(&TaskCancel {
+            envelope: MessageEnvelope::new(anp_task_id, operation_id, message_id.clone()),
+            payload: serde_json::json!({}),
+        })
+        .map_err(|e| CoreError::Driver(format!("serialize TaskCancel: {e}")))?;
+
+        let cancel_msg = AnpMessage {
+            message_id: AnpMessageId(message_id.0),
+            kind: "task.cancel".into(),
+            body: AnpMessageBody::Json(body_json),
+        };
+
+        self.transport
+            .send_and_receive(&peer, cancel_msg)
+            .await
+            .map_err(|e| CoreError::Driver(format!("task.cancel failed: {e}")))?;
+
+        Ok(())
     }
 
-    async fn provide_input(&self, task_id: TaskId, _input: Vec<Part>) -> Result<(), CoreError> {
+    async fn provide_input(&self, task_id: TaskId, input: Vec<Part>) -> Result<(), CoreError> {
         let state = self.state().await;
         if !state.allows_task_commands() {
             return Err(CoreError::Driver(format!(
                 "ANP provide_input requires `{PROFILE_ID}`; state is {state}"
             )));
         }
-        let _ = self.remote_task_ids.read().await;
-        Err(CoreError::Driver(format!(
-            "ANP provide_input not yet wired for local task {task_id}"
-        )))
+        let peer = self
+            .peer_checked()
+            .await
+            .map_err(|e| CoreError::Driver(e.to_string()))?;
+
+        let anp_task_id = self
+            .remote_task_ids
+            .read()
+            .await
+            .get(&task_id)
+            .cloned()
+            .unwrap_or_else(|| AnpTaskId(task_id.to_string()));
+
+        let operation_id = OperationId(format!("input-{}", uuid::Uuid::new_v4()));
+        let message_id = MessageId::new();
+
+        let body_json = serde_json::to_string(&TaskProvideInput {
+            envelope: MessageEnvelope::new(anp_task_id, operation_id, message_id.clone()),
+            input_request_id: String::new(),
+            payload: serde_json::json!({"input": input}),
+        })
+        .map_err(|e| CoreError::Driver(format!("serialize TaskProvideInput: {e}")))?;
+
+        let pi_msg = AnpMessage {
+            message_id: AnpMessageId(message_id.0),
+            kind: "task.provide_input".into(),
+            body: AnpMessageBody::Json(body_json),
+        };
+
+        self.transport
+            .send_and_receive(&peer, pi_msg)
+            .await
+            .map_err(|e| CoreError::Driver(format!("task.provide_input failed: {e}")))?;
+
+        Ok(())
     }
 }
 
@@ -729,5 +939,85 @@ mod tests {
         let state = driver.connect().await.unwrap();
         assert_eq!(state, AnpClientState::MessagingOnly);
         assert!(driver.health().await.is_err());
+    }
+
+    #[tokio::test]
+    async fn invoke_returns_receiver_in_task_profile_ready() {
+        let driver = AnpClientDriver::new(task_transport(), config("http://127.0.0.1:9910"));
+        let _ = driver.connect().await;
+        let rx = driver
+            .invoke(
+                adapter_model::TaskId::new_v4(),
+                InvokeRequest {
+                    task_id: None,
+                    agent_id: None,
+                    skill_id: None,
+                    idempotency_key: "k".into(),
+                    session_id: None,
+                    input: vec![],
+                    context: serde_json::json!({}),
+                    deadline: None,
+                },
+            )
+            .await;
+        assert!(rx.is_ok());
+    }
+
+    #[tokio::test]
+    async fn invoke_fails_in_messaging_only() {
+        let driver = AnpClientDriver::new(messaging_transport(), config("http://127.0.0.1:9911"));
+        let _ = driver.connect().await;
+        let r = driver
+            .invoke(
+                adapter_model::TaskId::new_v4(),
+                InvokeRequest {
+                    task_id: None,
+                    agent_id: None,
+                    skill_id: None,
+                    idempotency_key: "k".into(),
+                    session_id: None,
+                    input: vec![],
+                    context: serde_json::json!({}),
+                    deadline: None,
+                },
+            )
+            .await;
+        assert!(matches!(r, Err(CoreError::Driver(_))));
+    }
+
+    #[tokio::test]
+    async fn cancel_succeeds_in_task_profile_ready() {
+        let driver = AnpClientDriver::new(task_transport(), config("http://127.0.0.1:9910"));
+        let _ = driver.connect().await;
+        let r = driver.cancel(adapter_model::TaskId::new_v4()).await;
+        assert!(r.is_ok());
+    }
+
+    #[tokio::test]
+    async fn cancel_fails_in_messaging_only() {
+        let driver = AnpClientDriver::new(messaging_transport(), config("http://127.0.0.1:9911"));
+        let _ = driver.connect().await;
+        let r = driver.cancel(adapter_model::TaskId::new_v4()).await;
+        assert!(matches!(r, Err(CoreError::Driver(_))));
+    }
+
+    #[tokio::test]
+    async fn provide_input_succeeds_in_task_profile_ready() {
+        let driver = AnpClientDriver::new(task_transport(), config("http://127.0.0.1:9910"));
+        let _ = driver.connect().await;
+        let r = driver
+            .provide_input(adapter_model::TaskId::new_v4(), vec![])
+            .await;
+        assert!(r.is_ok());
+    }
+
+    #[tokio::test]
+    async fn provide_input_fails_in_messaging_only() {
+        let driver = AnpClientDriver::new(messaging_transport(), config("http://127.0.0.1:9911"));
+        let _ = driver.connect().await;
+        let r = driver
+            .provide_input(adapter_model::TaskId::new_v4(), vec![])
+            .await;
+        assert!(matches!(r, Err(CoreError::Driver(_))));
     }
 }
