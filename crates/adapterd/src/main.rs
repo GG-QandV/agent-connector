@@ -466,10 +466,6 @@ async fn build_driver(
             trust_policy,
             expected_key_ids,
             private_key_env,
-            connect_timeout_ms: _,
-            request_timeout_ms: _,
-            stream_idle_timeout_ms: _,
-            reconnect_attempts: _,
             ..
         } => {
             // Resolve the private key PEM from environment.
@@ -489,7 +485,7 @@ async fn build_driver(
                 trust_policy: transport_trust_policy,
                 expected_identity: anp_transport::PeerIdentity {
                     did: peer_did.clone().unwrap_or_default(),
-                    key_fingerprint: String::new(),
+                    key_fingerprint: expected_key_ids.first().cloned().unwrap_or_default(),
                 },
                 supported_profiles: vec!["agent-connector.anp-task.v1".to_string()],
                 negotiation_validity: chrono::Duration::seconds(300),
@@ -508,7 +504,10 @@ async fn build_driver(
             let anp_config = AnpClientConfig {
                 endpoint: endpoint.clone(),
                 expected_did: peer_did.clone(),
-                expected_key_fingerprint: None,
+                expected_key_fingerprint: anp_expected_key_fingerprint(
+                    trust_policy,
+                    expected_key_ids,
+                ),
                 local_agent: agent.id.clone(),
             };
 
@@ -520,6 +519,26 @@ async fn build_driver(
             "agent {} uses `driver: anp` but adapterd was built without the `anp` feature",
             agent.id
         ))),
+    }
+}
+
+/// Maps the ANP trust policy + expected_key_ids into the driver-level
+/// expected key fingerprint.
+///
+/// The driver passes this to `transport.connect(PeerRef { expected_key_fingerprint })`
+/// for peer key pinning. When a key is pinned by config (`pinned_key`), the
+/// fingerprint must be propagated — previously it was unconditionally `None`,
+/// which silently disabled key pinning at the driver boundary.
+#[cfg(feature = "anp")]
+fn anp_expected_key_fingerprint(
+    trust_policy: &config::AnpTrustPolicy,
+    expected_key_ids: &[String],
+) -> Option<String> {
+    match trust_policy {
+        config::AnpTrustPolicy::PinnedKey | config::AnpTrustPolicy::InsecureDev => {
+            expected_key_ids.first().cloned()
+        }
+        config::AnpTrustPolicy::PinnedDid => None,
     }
 }
 
@@ -662,5 +681,43 @@ mod env_file_tests {
         let dir = tempfile::tempdir().unwrap();
         let config_path = dir.path().join("adapter.yaml");
         load_env_files(config_path.to_str().unwrap());
+    }
+}
+
+#[cfg(all(test, feature = "anp"))]
+mod anp_driver_config_tests {
+    use super::*;
+
+    #[test]
+    fn pinned_key_propagates_expected_key_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::PinnedKey,
+            &["did:key:k1".to_string(), "did:key:k2".to_string()],
+        );
+        assert_eq!(fp.as_deref(), Some("did:key:k1"));
+    }
+
+    #[test]
+    fn pinned_did_has_no_key_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::PinnedDid,
+            &["did:key:k1".to_string()],
+        );
+        assert_eq!(fp, None);
+    }
+
+    #[test]
+    fn insecure_dev_with_key_ids_propagates_fingerprint() {
+        let fp = anp_expected_key_fingerprint(
+            &config::AnpTrustPolicy::InsecureDev,
+            &["did:key:dev".to_string()],
+        );
+        assert_eq!(fp.as_deref(), Some("did:key:dev"));
+    }
+
+    #[test]
+    fn pinned_key_without_key_ids_yields_none() {
+        let fp = anp_expected_key_fingerprint(&config::AnpTrustPolicy::PinnedKey, &[]);
+        assert_eq!(fp, None);
     }
 }
