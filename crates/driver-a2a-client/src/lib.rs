@@ -9,6 +9,7 @@
 //! NormalizedTask, а `AgentDriver` транслирует его в DriverEvent.
 
 pub mod dialect_probe;
+pub mod sse;
 pub mod error;
 pub mod wire;
 
@@ -208,10 +209,31 @@ impl A2aClientDriver {
             .await
             .map_err(|e| A2aClientError::Http(e.to_string()))?;
 
-        let body: Value = resp
-            .json()
+        // Шлюз ACP-A2A_gateway отвечает на message/send SSE-потоком;
+        // собираем его в плоский Task перед обычным JSON-парсингом.
+        let ctype = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let text = resp
+            .text()
             .await
             .map_err(|e| A2aClientError::Http(e.to_string()))?;
+
+        let body: Value = if sse::looks_like_sse(&ctype, &text) {
+            let task = sse::sse_to_task_result(&text).ok_or_else(|| {
+                A2aClientError::ProtocolError(
+                    "SSE stream contained no task result".into(),
+                )
+            })?;
+            // Downstream expects a JSON-RPC envelope with "result".
+            json!({ "result": task })
+        } else {
+            serde_json::from_str(&text)
+                .map_err(|e| A2aClientError::Http(e.to_string()))?
+        };
 
         if let Some(err) = body.get("error") {
             let code = err.get("code").and_then(Value::as_i64).unwrap_or(-32000);
@@ -324,11 +346,20 @@ impl A2aClientDriver {
     fn task_to_terminal(task: &NormalizedTask) -> DriverEvent {
         match task.state {
             NormalizedState::Completed => {
-                let parts = task
+                let mut parts: Vec<Part> = task
                     .output_parts
                     .iter()
                     .map(Self::normalized_to_part)
                     .collect();
+                // Агенты, отвечающие текстом в status.message (стриминг-чанки),
+                // а не в artifacts, не должны терять ответ.
+                if parts.is_empty() {
+                    if let Some(msg) = task.status_message.as_deref() {
+                        if !msg.trim().is_empty() {
+                            parts.push(Part::Text { text: msg.to_string() });
+                        }
+                    }
+                }
                 DriverEvent::Completed(parts)
             }
             NormalizedState::Failed | NormalizedState::Rejected => {

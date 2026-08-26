@@ -43,10 +43,11 @@ agents:
       max_input_bytes: 1048576
       max_event_bytes: 262144
       default_timeout_seconds: 900
-    driver: stdio
-    command: ./agent
-    args: []
-    working_dir: null
+    driver: a2a-client
+    endpoint: http://localhost:8348/agents/hermes/rpc
+    token_env: PIPELINE_HERMES_TOKEN
+    allow_http_development: true
+    wire_format: spec
     env: {}
 
   # - id: remote-agent
