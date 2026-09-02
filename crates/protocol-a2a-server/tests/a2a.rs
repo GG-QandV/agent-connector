@@ -186,8 +186,9 @@ async fn test_unsupported_method() {
 }
 
 fn make_auth_router() -> axum::Router {
-    // The token is read from an env var — we set it right in the test.
-    std::env::set_var("ADAPTER_TEST_TOKEN", "secret-token");
+    // Token values are injected directly (see BearerTokenPolicy::from_values):
+    // writing to the process env here would race with every other test in this
+    // binary, since `cargo test` runs them in parallel on one process.
     let store: Arc<dyn adapter_store_contract::TaskStore> = Arc::new(MemoryTaskStore::new());
     let registry = Arc::new(AgentRegistry::new());
     registry.register(RegisteredAgent::new(
@@ -203,8 +204,8 @@ fn make_auth_router() -> axum::Router {
         },
     ));
     let policy = Arc::new(
-        adapter_core::BearerTokenPolicy::from_env(vec![(
-            "ADAPTER_TEST_TOKEN".into(),
+        adapter_core::BearerTokenPolicy::from_values(vec![(
+            "secret-token".into(),
             adapter_core::TokenGrant {
                 caller_id: adapter_core::CallerId("primary-client".into()),
                 allowed_scopes: Vec::new(),

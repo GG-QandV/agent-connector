@@ -730,6 +730,18 @@ fn closed_receiver() -> broadcast::Receiver<CoreEvent> {
     rx
 }
 
+/// Serializes tests that mutate the process environment — env is shared by every
+/// thread of one test binary, so two such tests racing is a correctness bug, not
+/// a flake. Poisoning is tolerated on purpose: one failed assertion must not
+/// cascade into the rest of the suite.
+#[cfg(test)]
+pub(crate) fn env_guard() -> std::sync::MutexGuard<'static, ()> {
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

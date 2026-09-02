@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Added
+- `BearerTokenPolicy::from_values()` — build the policy from already-resolved token
+  values, so tests no longer need the process environment; `from_env()` (the production
+  path) keeps its exact error semantics. `BearerTokenPolicy` gained a redacting `Debug`
+  so a `unwrap()`/log can never print live bearer tokens.
+
 ### Fixed
 - Tests: `adapterd` env-file tests mutated the process-global `ADAPTERD_ENV_FILE` while
   `cargo test` runs them on parallel threads, so one test's `set_var` could land between
@@ -7,6 +13,10 @@
   ubuntu with `called Result::unwrap() on an Err value: NotPresent`
   (`config_sibling_env_loaded_for_manual_run`). Those six tests now share a mutex.
   Test-only change: shipped binaries are unaffected, no release required.
+- Tests: `protocol-a2a-server` auth test stopped writing `ADAPTER_TEST_TOKEN` into the
+  process env (it never removed it, and a second such test would have raced and could
+  have produced a *passing* "no token -> 401" assertion against another test's token).
+  It now injects the value via `from_values()`.
 
 ## [1.0.2]
 

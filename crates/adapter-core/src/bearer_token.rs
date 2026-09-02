@@ -42,12 +42,24 @@ pub struct BearerTokenPolicy {
     grants: HashMap<String, TokenGrant>,
 }
 
+/// Redacted on purpose: the map keys are live bearer tokens, so a derived `Debug`
+/// would print secrets into logs and test panics.
+impl std::fmt::Debug for BearerTokenPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BearerTokenPolicy")
+            .field("grants", &self.grants.len())
+            .finish()
+    }
+}
+
 #[derive(thiserror::Error, Debug)]
 pub enum BearerTokenPolicyError {
     #[error("missing required env var: {0}")]
     MissingEnv(String),
     #[error("duplicate token detected for token_env {0} — tokens must be unique")]
     DuplicateToken(String),
+    #[error("duplicate token detected at entry #{0} — tokens must be unique")]
+    DuplicateValue(usize),
 }
 
 impl BearerTokenPolicy {
@@ -62,6 +74,23 @@ impl BearerTokenPolicy {
                 .map_err(|_| BearerTokenPolicyError::MissingEnv(token_env.clone()))?;
             if grants.insert(token, grant).is_some() {
                 return Err(BearerTokenPolicyError::DuplicateToken(token_env));
+            }
+        }
+        Ok(Self { grants })
+    }
+
+    /// Builds the policy from already-resolved token values instead of env variable
+    /// names. Exists so tests and secret-injecting callers never touch the process
+    /// environment: reading env in a test is a cross-test race, because `cargo test`
+    /// runs the whole binary in one process on several threads.
+    ///
+    /// The duplicated entry is reported by index, never by token value — an error
+    /// message must not leak a secret.
+    pub fn from_values(entries: Vec<(String, TokenGrant)>) -> Result<Self, BearerTokenPolicyError> {
+        let mut grants = HashMap::with_capacity(entries.len());
+        for (idx, (token, grant)) in entries.into_iter().enumerate() {
+            if grants.insert(token, grant).is_some() {
+                return Err(BearerTokenPolicyError::DuplicateValue(idx));
             }
         }
         Ok(Self { grants })
@@ -106,5 +135,65 @@ impl PolicyEngine for BearerTokenPolicy {
             // something without an explicit scope match).
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{env_guard, CallerId};
+
+    fn grant(caller: &str) -> TokenGrant {
+        TokenGrant {
+            caller_id: CallerId(caller.into()),
+            allowed_scopes: vec![],
+        }
+    }
+
+    #[test]
+    fn from_values_resolves_without_touching_env() {
+        let policy =
+            BearerTokenPolicy::from_values(vec![("tok-a".into(), grant("client-a"))]).unwrap();
+        let caller = policy.resolve("tok-a").unwrap();
+        assert_eq!(caller.id, CallerId("client-a".into()));
+        assert!(policy.resolve("nope").is_none());
+    }
+
+    #[test]
+    fn from_values_reports_duplicates_without_leaking_the_token() {
+        let err = BearerTokenPolicy::from_values(vec![
+            ("same".into(), grant("a")),
+            ("same".into(), grant("b")),
+        ])
+        .unwrap_err();
+        assert!(
+            matches!(err, BearerTokenPolicyError::DuplicateValue(1)),
+            "{err:?}"
+        );
+        assert!(
+            !err.to_string().contains("same"),
+            "error text must not carry the token value: {err}"
+        );
+    }
+
+    #[test]
+    fn from_env_reads_the_named_variable_and_fails_fast_when_absent() {
+        // Sole env mutation in this crate; serialized so a future second env test
+        // cannot race with it in the same test binary.
+        let _env = env_guard();
+        std::env::set_var("ADAPTER_CORE_TEST_BEARER", "tok-from-env");
+        let policy =
+            BearerTokenPolicy::from_env(vec![("ADAPTER_CORE_TEST_BEARER".into(), grant("c"))])
+                .unwrap();
+        assert!(policy.resolve("tok-from-env").is_some());
+
+        std::env::remove_var("ADAPTER_CORE_TEST_BEARER");
+        let missing =
+            BearerTokenPolicy::from_env(vec![("ADAPTER_CORE_TEST_BEARER".into(), grant("c"))])
+                .unwrap_err();
+        assert!(
+            matches!(missing, BearerTokenPolicyError::MissingEnv(ref name) if name == "ADAPTER_CORE_TEST_BEARER"),
+            "{missing:?}"
+        );
     }
 }
