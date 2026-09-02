@@ -1,17 +1,17 @@
-//! crates/adapterctl/src/platform/macos.rs — полная реализация через
-//! launchd, заменяющая Err(Unsupported) заглушку. Приоритет поднят:
-//! macOS покрывает ~25-30% пользователей (Windows 65-70%, Linux остаток) —
-//! это одна из двух ключевых платформ, не опциональная.
+//! crates/adapterctl/src/platform/macos.rs — full implementation via
+//! launchd, replacing the Err(Unsupported) stub. Priority raised:
+//! macOS covers ~25-30% of users (Windows 65-70%, Linux the remainder) —
+//! this is one of the two key platforms, not an optional one.
 //!
-//! Ключевые решения, подтверждённые через актуальную документацию:
-//!   - Современный синтаксис `launchctl bootstrap system <plist>` /
-//!     `launchctl kickstart` (macOS 10.10+), НЕ устаревший load/unload —
-//!     bootstrap корректно работает с System Integrity Protection и новыми
-//!     ограничениями на background items.
-//!   - System account UID диапазон 200-400 (стандартный macOS диапазон для
+//! Key decisions, confirmed against current documentation:
+//!   - Modern syntax `launchctl bootstrap system <plist>` /
+//!     `launchctl kickstart` (macOS 10.10+), NOT the deprecated load/unload —
+//!     bootstrap works correctly with System Integrity Protection and the new
+//!     restrictions on background items.
+//!   - System account UID range 200-400 (the standard macOS range for
 //!     system services).
-//!   - LaunchDaemon (не LaunchAgent) — daemon работает без залогиненного
-//!     пользователя, аналогично systemd system service.
+//!   - LaunchDaemon (not LaunchAgent) — the daemon runs without a logged-in
+//!     user, analogous to a systemd system service.
 
 use super::{PlatformError, PlatformServiceManager, ServiceContext};
 use std::path::Path;
@@ -21,7 +21,7 @@ pub struct Launchd;
 
 const SERVICE_LABEL: &str = "com.agent-connector.adapterd";
 const PLIST_PATH: &str = "/Library/LaunchDaemons/com.agent-connector.adapterd.plist";
-/// Системные UID 200-400 зарезервированы под service accounts на macOS.
+/// System UIDs 200-400 are reserved for service accounts on macOS.
 const SYSTEM_UID_RANGE: std::ops::RangeInclusive<u32> = 200..=400;
 const DEFAULT_SERVICE_ACCOUNT: &str = "_adapterd";
 
@@ -36,7 +36,7 @@ impl PlatformServiceManager for Launchd {
         let uid = find_free_system_uid()?;
         let user_path = format!("/Users/{name}");
 
-        // dscl создание аккаунта — последовательность обязательных полей.
+        // dscl account creation — sequence of mandatory fields.
         run_checked("dscl", &[".", "-create", &user_path], "dscl create failed")?;
         run_checked(
             "dscl",
@@ -69,8 +69,8 @@ impl PlatformServiceManager for Launchd {
             ],
             "dscl set RealName failed",
         )?;
-        // IsHidden скрывает аккаунт из UI логина — service account не должен
-        // предлагаться как вариант логина.
+        // IsHidden hides the account from the login UI — a service account must not
+        // be offered as a login option.
         run_checked(
             "dscl",
             &[".", "-create", &user_path, "IsHidden", "1"],
@@ -87,8 +87,8 @@ impl PlatformServiceManager for Launchd {
         std::fs::write(PLIST_PATH, plist_xml)
             .map_err(|e| PlatformError::CommandFailed(format!("cannot write {PLIST_PATH}: {e}")))?;
 
-        // root:wheel + 644 — launchd отказывается загружать LaunchDaemon
-        // plist с неправильными правами/владельцем.
+        // root:wheel + 644 — launchd refuses to load a LaunchDaemon
+        // plist with wrong permissions/owner.
         run_checked(
             "chown",
             &["root:wheel", PLIST_PATH],
@@ -98,7 +98,7 @@ impl PlatformServiceManager for Launchd {
         std::fs::set_permissions(PLIST_PATH, std::fs::Permissions::from_mode(0o644))
             .map_err(|e| PlatformError::CommandFailed(format!("chmod on plist failed: {e}")))?;
 
-        // Современный синтаксис (macOS 10.10+): bootstrap в system domain.
+        // Modern syntax (macOS 10.10+): bootstrap into the system domain.
         run_checked(
             "launchctl", &["bootstrap", "system", PLIST_PATH],
             "launchctl bootstrap failed — is the plist already loaded? try `launchctl bootout system <label>` first",
@@ -110,8 +110,8 @@ impl PlatformServiceManager for Launchd {
     fn unregister_service(&self, _name: &str) -> Result<(), PlatformError> {
         require_root()?;
 
-        // bootout может вернуть ошибку, если сервис уже не загружен — не
-        // фейлим на этом (та же логика, что в Linux/Windows).
+        // bootout may return an error if the service is already not loaded — do not
+        // fail on it (same logic as on Linux/Windows).
         let _ = Command::new("launchctl")
             .args(["bootout", &format!("system/{SERVICE_LABEL}")])
             .status();
@@ -131,10 +131,10 @@ impl PlatformServiceManager for Launchd {
 
     fn stop_service(&self, _name: &str) -> Result<(), PlatformError> {
         require_root()?;
-        // SIGTERM останавливает процесс; при graceful shutdown (exit 0)
-        // KeepAlive {SuccessfulExit: false} НЕ перезапускает его — это
-        // штатная остановка, а не сбой (в отличие от launchctl bootout,
-        // который выгружает job целиком).
+        // SIGTERM stops the process; on graceful shutdown (exit 0)
+        // KeepAlive {SuccessfulExit: false} does NOT restart it — this is
+        // a normal stop, not a crash (unlike launchctl bootout,
+        // which unloads the job entirely).
         run_checked(
             "launchctl", &["kill", "SIGTERM", &format!("system/{SERVICE_LABEL}")],
             "launchctl kill SIGTERM failed — is the service running? `sudo launchctl print system/com.agent-connector.adapterd`",
@@ -144,7 +144,7 @@ impl PlatformServiceManager for Launchd {
     fn restart_service(&self, _name: &str) -> Result<(), PlatformError> {
         require_root()?;
         // kickstart -k = kill existing instance if running, then start —
-        // это и есть restart одним вызовом.
+        // this is exactly a restart in a single call.
         run_checked(
             "launchctl", &["kickstart", "-k", &format!("system/{SERVICE_LABEL}")],
             "launchctl kickstart -k failed — check `sudo launchctl print system/com.agent-connector.adapterd` for diagnostics",
@@ -163,9 +163,9 @@ impl PlatformServiceManager for Launchd {
     }
 }
 
-/// Генерирует .plist XML. ProgramArguments = [binary_path, config_path] —
-/// зеркалит ExecStart из systemd unit. KeepAlive с SuccessfulExit:false —
-/// restart только при ненулевом коде выхода, аналог Restart=on-failure.
+/// Generates the .plist XML. ProgramArguments = [binary_path, config_path] —
+/// mirrors ExecStart from the systemd unit. KeepAlive with SuccessfulExit:false —
+/// restart only on a non-zero exit code, the analog of Restart=on-failure.
 fn render_plist(ctx: &ServiceContext) -> Result<String, PlatformError> {
     let binary = ctx
         .binary_path
@@ -188,9 +188,9 @@ fn render_plist(ctx: &ServiceContext) -> Result<String, PlatformError> {
         .to_str()
         .ok_or_else(|| PlatformError::CommandFailed("non-UTF8 env file path".into()))?;
 
-    // launchd не умеет читать .env файл напрямую (в отличие от systemd
-    // EnvironmentFile=). Передаём путь через EnvironmentVariables ->
-    // ADAPTERD_ENV_FILE, adapterd сам читает его при старте.
+    // launchd cannot read a .env file directly (unlike systemd
+    // EnvironmentFile=). We pass the path via EnvironmentVariables ->
+    // ADAPTERD_ENV_FILE, adapterd reads it itself at startup.
     Ok(format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -246,8 +246,8 @@ fn user_exists(name: &str) -> Result<bool, PlatformError> {
     Ok(status.status.success())
 }
 
-/// Ищет первый свободный UID в системном диапазоне 200-400. Линейный
-/// перебор с dscl — приемлемо, выполняется один раз при install.
+/// Finds the first free UID in the system range 200-400. Linear
+/// scan with dscl — acceptable, it runs once at install.
 fn find_free_system_uid() -> Result<u32, PlatformError> {
     let output = Command::new("dscl")
         .args([".", "-list", "/Users", "UniqueID"])
@@ -270,7 +270,7 @@ fn find_free_system_uid() -> Result<u32, PlatformError> {
 }
 
 fn require_root() -> Result<(), PlatformError> {
-    // На macOS geteuid() тоже стабильный libc symbol, тот же приём, что на Linux.
+    // On macOS geteuid() is also a stable libc symbol, same trick as on Linux.
     let uid = unsafe { geteuid() };
     if uid != 0 {
         return Err(PlatformError::PermissionDenied(

@@ -1,6 +1,6 @@
-//! crates/adapterctl/src/platform/linux.rs — systemd-based реализация
-//! `PlatformServiceManager`. Копия черновика adapterctl_linux_register_service.rs
-//! с адаптацией под собранный `platform::mod` контракт.
+//! crates/adapterctl/src/platform/linux.rs — systemd-based implementation
+//! `PlatformServiceManager`. Copy of the draft adapterctl_linux_register_service.rs
+//! adapted to the assembled `platform::mod` contract.
 
 use super::{PlatformError, PlatformServiceManager, ServiceContext};
 use std::path::Path;
@@ -10,7 +10,7 @@ pub struct Systemd;
 
 const UNIT_NAME: &str = "adapterd.service";
 const UNIT_DEST: &str = "/etc/systemd/system/adapterd.service";
-/// Путь к оригинальному deploy-артефакту внутри репозитория.
+/// Path to the original deploy artifact inside the repository.
 const UNIT_SRC_RELATIVE: &str = "deploy/systemd/adapterd.service";
 const DEFAULT_HARDCODED_PREFIX: &str = "/opt/agent-connector";
 const DEFAULT_HARDCODED_USER: &str = "adapterd";
@@ -113,7 +113,7 @@ impl PlatformServiceManager for Systemd {
 
     fn stop_service(&self, name: &str) -> Result<(), PlatformError> {
         require_root()?;
-        // systemctl stop идемпотентен для уже-остановленной службы (exit 0).
+        // systemctl stop is idempotent for an already-stopped service (exit 0).
         run_checked(
             "systemctl",
             &["stop", name],
@@ -123,7 +123,7 @@ impl PlatformServiceManager for Systemd {
 
     fn restart_service(&self, name: &str) -> Result<(), PlatformError> {
         require_root()?;
-        // systemctl restart — атомарная stop+start на стороне systemd.
+        // systemctl restart — an atomic stop+start on the systemd side.
         run_checked(
             "systemctl",
             &["restart", name],
@@ -143,9 +143,9 @@ impl PlatformServiceManager for Systemd {
     }
 }
 
-/// Точечная замена ровно тех мест, что реально существуют в unit-файле:
-/// ExecStart (два абсолютных пути), EnvironmentFile, ReadWritePaths,
-/// WorkingDirectory, User, Group. Строковая замена PREFIX, не regex.
+/// Targeted replacement of exactly the places that really exist in the unit file:
+/// ExecStart (two absolute paths), EnvironmentFile, ReadWritePaths,
+/// WorkingDirectory, User, Group. String replacement of PREFIX, not regex.
 fn render_unit_with_substitutions(
     raw: &str,
     new_prefix: &str,

@@ -1,7 +1,7 @@
-//! crates/adapterctl/src/platform/mod.rs — общий контракт платформенного
-//! слоя: trait `PlatformServiceManager`, `PlatformError`, `ServiceContext`,
-//! `StorageChoice` и фабрика `platform_manager()`. Типы, которые в черновиках
-//! были разбросаны по нескольким файлам, собраны здесь в едином месте.
+//! crates/adapterctl/src/platform/mod.rs — shared contract of the platform
+//! layer: trait `PlatformServiceManager`, `PlatformError`, `ServiceContext`,
+//! `StorageChoice` and the `platform_manager()` factory. Types that in the drafts
+//! were scattered across several files are gathered here in one place.
 
 #[cfg(target_os = "linux")]
 pub mod linux;
@@ -12,8 +12,8 @@ pub mod windows;
 
 use std::path::Path;
 
-/// Выбор storage backend, который делает install-flow. Определён здесь
-/// (platform-независимый выбор), не в managed_docker — это не про Docker.
+/// Storage backend choice made by the install-flow. Defined here
+/// (platform-independent choice), not in managed_docker — this is not about Docker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageChoice {
     Sqlite,
@@ -22,8 +22,8 @@ pub enum StorageChoice {
     ExternalManagedPostgres,
 }
 
-/// Платформенно-специфичный результат — единый error type для всех
-/// операций service-manager слоя (useradd/sc.exe/systemctl/chown/icacls).
+/// Platform-specific outcome — single error type for all
+/// service-manager layer operations (useradd/sc.exe/systemctl/chown/icacls).
 #[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
     #[error("permission denied: {0}")]
@@ -35,7 +35,7 @@ pub enum PlatformError {
     Unsupported(String),
 }
 
-/// Контекст, необходимый платформенному слою для регистрации службы.
+/// Context required by the platform layer to register the service.
 #[derive(Debug)]
 pub struct ServiceContext<'a> {
     #[allow(dead_code)]
@@ -44,35 +44,35 @@ pub struct ServiceContext<'a> {
     pub config_path: &'a Path,
     #[allow(dead_code)]
     pub env_file_path: &'a Path,
-    /// install-prefix (/opt/agent-connector), куда копируются файлы.
+    /// install-prefix (/opt/agent-connector), where files are copied to.
     pub working_directory: &'a Path,
     #[allow(dead_code)]
     pub data_directory: &'a Path,
     pub user: &'a str,
 }
 
-/// Единый контракт управления службой для всех платформ.
+/// Unified service-management contract for all platforms.
 pub trait PlatformServiceManager: Send + Sync {
-    /// Создаёт системного пользователя для службы, если не существует.
+    /// Creates the system user for the service if it does not exist.
     fn ensure_service_user(&self, name: &str) -> Result<(), PlatformError>;
-    /// Регистрирует службу (systemd unit / sc.exe) с автозапуском.
+    /// Registers the service (systemd unit / sc.exe) with autostart.
     fn register_service(&self, ctx: &ServiceContext) -> Result<(), PlatformError>;
-    /// Удаляет службу. Идемпотентно для уже-остановленной.
+    /// Removes the service. Idempotent for an already-stopped one.
     fn unregister_service(&self, name: &str) -> Result<(), PlatformError>;
-    /// Запускает службу.
+    /// Starts the service.
     fn start_service(&self, name: &str) -> Result<(), PlatformError>;
-    /// Останавливает службу, НЕ удаляя её регистрацию. Идемпотентно для
-    /// уже-остановленной — остановка несуществующей службы не ошибка.
+    /// Stops the service, NOT removing its registration. Idempotent for
+    /// an already-stopped one — stopping a nonexistent service is not an error.
     fn stop_service(&self, name: &str) -> Result<(), PlatformError>;
-    /// Перезапускает службу (stop + start). Платформенно-оптимальный путь:
-    /// Linux — systemctl restart, macOS — kickstart -k (уже kill+start),
+    /// Restarts the service (stop + start). Platform-optimal path:
+    /// Linux — systemctl restart, macOS — kickstart -k (already kill+start),
     /// Windows — sc stop (ignore) + sc start.
     fn restart_service(&self, name: &str) -> Result<(), PlatformError>;
-    /// Ограничивает права на файл (chmod 0600+chown / icacls readonly).
+    /// Restricts file permissions (chmod 0600+chown / icacls readonly).
     fn restrict_file_permissions(&self, path: &Path, owner: &str) -> Result<(), PlatformError>;
 }
 
-/// Выбирает реализацию `PlatformServiceManager` для текущей ОС.
+/// Selects the `PlatformServiceManager` implementation for the current OS.
 pub fn platform_manager() -> Result<Box<dyn PlatformServiceManager>, PlatformError> {
     #[cfg(target_os = "windows")]
     {
@@ -94,8 +94,8 @@ pub fn platform_manager() -> Result<Box<dyn PlatformServiceManager>, PlatformErr
     }
 }
 
-/// Генератор достаточно длинного (>= 32 символов) пароля для managed-docker
-/// Postgres. Никогда не возвращает короткий статичный дефолт — правило #4.
+/// Generator of a sufficiently long (>= 32 characters) password for managed-docker
+/// Postgres. Never returns a short static default — rule #4.
 pub fn generate_secure_password() -> String {
     use rand::Rng;
     const CHARS: &[u8] =

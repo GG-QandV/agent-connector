@@ -29,7 +29,7 @@ edition = "2021"
 license = "BSL-1.1"
 repository = "https://github.com/GG-QandV/agent-connector"
 
-# A2A SDK — pinned commit (см. docs/design/a2a-sdk-pinned-dependencies.toml).
+# A2A SDK — pinned commit (see docs/design/a2a-sdk-pinned-dependencies.toml).
 [workspace.dependencies.a2a]
 package = "a2a-lf"
 git = "https://github.com/a2aproject/a2a-rs.git"

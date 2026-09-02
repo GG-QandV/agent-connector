@@ -1,6 +1,6 @@
 //! ANP client driver state machine.
 //!
-//! States per `docs/design/ф-0 (п-3)/anp-p0-execution-handoff.md` §5:
+//! States per §5 of `anp-p0-execution-handoff.md` (under docs/design):
 //!
 //! ```text
 //! Disconnected → Connecting → IdentityVerified → Negotiating → TaskProfileReady

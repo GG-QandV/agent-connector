@@ -1,4 +1,4 @@
-//! Health/readiness router — собственный, мержится с `a2a-server` router-ами.
+//! Health/readiness router — our own, merged with the `a2a-server` routers.
 
 use adapter_core::AgentRegistry;
 use adapter_store_contract::TaskStore;
@@ -26,8 +26,8 @@ impl HealthState {
     }
 }
 
-/// Router с `/healthz` (процесс жив, без I/O) и `/readyz` (storage, registry,
-/// не draining). 503 без утечки DSN/token/path в теле.
+/// Router with `/healthz` (process alive, no I/O) and `/readyz` (storage,
+/// registry, not draining). 503 without leaking DSN/token/path in the body.
 pub fn health_router(state: HealthState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
@@ -52,7 +52,7 @@ async fn readyz(State(state): State<HealthState>) -> impl IntoResponse {
             Json(serde_json::json!({"ready": false, "reason": "no agents registered"})),
         );
     }
-    // Readiness требует доступный storage; /healthz его не трогает.
+    // Readiness requires available storage; /healthz does not touch it.
     match state.task_store.ping().await {
         Ok(()) => (StatusCode::OK, Json(serde_json::json!({"ready": true}))),
         Err(_) => (

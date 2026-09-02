@@ -1,8 +1,8 @@
-//! Axum middleware: извлекает caller identity из `Authorization: Bearer`
-//! header ДО вызова executor и кладёт `Caller` в request extensions.
+//! Axum middleware: extracts caller identity from the `Authorization: Bearer`
+//! header BEFORE calling the executor and puts `Caller` into request extensions.
 //!
-//! agent_card_router и health_router по design публичны (discovery/health),
-//! защищается только JSON-RPC inbound.
+//! agent_card_router and health_router are public by design (discovery/health),
+//! only JSON-RPC inbound is protected.
 
 use adapter_core::{BearerTokenPolicy, Caller};
 use axum::{
@@ -19,10 +19,10 @@ pub struct AuthState {
     pub policy: Arc<BearerTokenPolicy>,
 }
 
-/// Middleware: извлекает `Authorization: Bearer <token>`, резолвит его в
-/// Caller через BearerTokenPolicy, кладёт Caller в request extensions.
-/// Возвращает 401 без раскрытия причины (не "token expired" vs "token
-/// invalid" — единообразный ответ, чтобы не давать оракул атакующему).
+/// Middleware: extracts `Authorization: Bearer <token>`, resolves it into a
+/// Caller via BearerTokenPolicy, and puts Caller into request extensions.
+/// Returns 401 without disclosing the reason (not "token expired" vs "token
+/// invalid" — a uniform response, so as not to hand attackers an oracle).
 pub async fn require_bearer_auth(
     State(auth): State<AuthState>,
     mut req: Request<Body>,
@@ -46,9 +46,9 @@ pub async fn require_bearer_auth(
     next.run(req).await
 }
 
-/// Извлекает caller из request extensions (положен middleware'ом). None для
-/// неаутентифицированных/анонимных запросов — вызывающий код решает, как
-/// трактовать (fallback на дефолтного caller'а или 401).
+/// Extracts the caller from request extensions (placed by the middleware). None
+/// for unauthenticated/anonymous requests — the calling code decides how to
+/// treat it (fallback to the default caller or 401).
 pub fn extract_caller(req: &Request<Body>) -> Option<Caller> {
     req.extensions().get::<Caller>().cloned()
 }

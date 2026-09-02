@@ -1,78 +1,78 @@
 //! crates/driver-a2a-client/src/error.rs
 //!
-//! Единый тип ошибок driver-a2a-client. Покрывает транспорт, протокол JSON-RPC
-//! и специфичные для A2A-домена ситуации (context lost, method mismatch).
+//! Unified error type for driver-a2a-client. Covers transport, JSON-RPC protocol
+//! and A2A-domain-specific situations (context lost, method mismatch).
 
 // ============================================================================
-// ПРАВКА (из ACP-A2A_gateway docs/правки 2/в2/error_fix.rs):
+// FIX (from the ACP-A2A_gateway error-handling audit)
 //
-// Исправляет дефект, найденный по факту из кода шлюза (transport_http.rs):
+// Fixes a defect found from the evidence in the gateway code (transport_http.rs):
 //
-// - dispatch_a2a_method на НЕИЗВЕСТНЫЙ МЕТОД (нет такой ветки match) →
-//   anyhow::bail!("method_not_found: {other}") → в rpc_handler это обычный
-//   Err(e), не ContextLost → generic ветка → status=200, code=-32000
-//   (transport_http.rs:236, комментарий "Диапазон -32000..-32099 отведён
-//   JSON-RPC под ошибки приложения").
-// - -32601 шлюз отдаёт ТОЛЬКО из AdapterError::rpc_code() для варианта
-//   UnknownAgent — то есть когда сам agent_id не найден в registry
-//   (transport_http.rs:105), а не когда метод не распознан.
+// - dispatch_a2a_method on an UNKNOWN METHOD (no such match arm) →
+//   anyhow::bail!("method_not_found: {other}") → in rpc_handler this is a plain
+//   Err(e), not ContextLost → generic arm → status=200, code=-32000
+//   (transport_http.rs:236, comment "The -32000..-32099 range is reserved
+//   by JSON-RPC for application errors").
+// - the gateway returns -32601 ONLY from AdapterError::rpc_code() for the
+//   UnknownAgent variant — i.e. when the agent_id itself is not found in the registry
+//   (transport_http.rs:105), not when a method is unrecognized.
 //
-// Прежняя реализация from_jsonrpc_error матчила только code == -32601 как
-// признак "неверный wire_format" — то есть SDK-клиент с опечаткой в методе
-// (например "sendMessage" lowercase, которого нет ни в одной ветке
-// dispatch_a2a_method) получит -32000 с текстом "method_not_found: sendMessage"
-// и провалится в общий RemoteError без подсказки про wire_format, хотя
-// причина ошибки ровно та же — несовпадение имени метода с ожидаемым
-// диалектом сервера.
+// The previous from_jsonrpc_error implementation matched only code == -32601 as
+// the sign of a "wrong wire_format" — i.e. an SDK client with a typo in the method
+// (e.g. lowercase "sendMessage", which appears in no arm of
+// dispatch_a2a_method) gets -32000 with text "method_not_found: sendMessage"
+// and falls through into the generic RemoteError without a wire_format hint, although
+// the cause of the error is exactly the same — a mismatch of the method name with the expected
+// server dialect.
 //
-// Исправление: подсказка про wire_format должна срабатывать по ДВУМ
-// независимым условиям:
-//   1. code == -32601 (агент не найден — тоже стоит упомянуть wire_format
-//      в диагностике на всякий случай, но это не является железным
-//      признаком неверного формата; оставляем как раньше, отдельным
-//      вариантом ошибки, НЕ переименовываем в MethodNotFound).
-//   2. code == -32000 И message содержит подстроку "method_not_found:" —
-//      это и есть настоящий признак "метод не распознан диспетчером",
-//      который куда чаще указывает на wire_format mismatch, чем на
-//      реальную опечатку в имени агента.
+// Fix: the wire_format hint must trigger on TWO
+// independent conditions:
+//   1. code == -32601 (agent not found — still worth mentioning wire_format
+//      in the diagnostics just in case, but this is not a rock-solid
+//      sign of a wrong format; keep as before, a separate
+//      error variant, do NOT rename to MethodNotFound).
+//   2. code == -32000 AND message contains the substring "method_not_found:" —
+//      this is the real sign of "method not recognized by the dispatcher",
+//      which points to a wire_format mismatch far more often than to
+//      a genuine typo in the agent name.
 //
-// Оба случая сводятся в один вариант ошибки MethodNotFound, чтобы клиентский
-// код (например driver-a2a-client::lib.rs) мог единообразно реагировать на
-// "неправильный формат", независимо от того, какой конкретно код вернул
-// сервер в конкретной версии/сборке.
+// Both cases collapse into a single MethodNotFound error variant so client-side
+// code (e.g. driver-a2a-client::lib.rs) can react uniformly to
+// a "wrong format", regardless of which concrete code the server
+// returned in a particular version/build.
 // ============================================================================
 
 use std::fmt;
 
 #[derive(Debug)]
 pub enum A2aClientError {
-    /// Ошибка транспорта (сеть, таймаут, невалидный HTTP-ответ).
+    /// Transport error (network, timeout, invalid HTTP response).
     Http(String),
 
-    /// Тело ответа не соответствует ожидаемой JSON-RPC структуре
-    /// (нет `result`, нет `task`, отсутствуют обязательные поля).
+    /// Response body does not match the expected JSON-RPC structure
+    /// (no `result`, no `task`, required fields missing).
     ProtocolError(String),
 
-    /// Сервер не смог сопоставить запрошенный метод со своим диалектом.
-    /// Срабатывает на двух разных кодах шлюза (см. from_jsonrpc_error):
-    /// -32601 (агент не найден — само по себе не про формат, но включено
-    /// в эту категорию из осторожности) и -32000 с текстом
-    /// "method_not_found:" (настоящий признак несовпадения метода).
+    /// Server could not match the requested method to its dialect.
+    /// Triggers on two different gateway codes (see from_jsonrpc_error):
+    /// -32601 (agent not found — not about format on its own, but included
+    /// in this category out of caution) and -32000 with text
+    /// "method_not_found:" (the real sign of a method mismatch).
     MethodNotFound {
         method: String,
         wire_format: &'static str,
-        /// Какой именно код прислал сервер — важно для диагностики: -32601
-        /// и -32000/method_not_found различаются по вероятной причине,
-        /// и текст ошибки должен честно называть источник.
+        /// The exact code sent by the server — important for diagnostics: -32601
+        /// and -32000/method_not_found differ in the likely cause,
+        /// and the error text must honestly name the source.
         server_code: i64,
         server_message: String,
     },
 
-    /// Сервер вернул `-32010` (потеря контекста, например после перезапуска
-    /// агента за шлюзом). Retryable: клиент должен начать новый context_id.
+    /// Server returned `-32010` (context lost, e.g. after the agent behind
+    /// the gateway restarted). Retryable: the client must start a new context_id.
     ContextLost { server_message: String },
 
-    /// Любая прочая ошибка уровня приложения (`-32000` и остальные коды).
+    /// Any other application-level error (`-32000` and the remaining codes).
     RemoteError { code: i64, message: String },
 }
 
@@ -111,14 +111,14 @@ impl fmt::Display for A2aClientError {
 
 impl std::error::Error for A2aClientError {}
 
-/// Подстрока, по которой распознаётся "метод не найден диспетчером" внутри
-/// generic application-ошибки (-32000 и подобные). Взято дословно из
-/// формата, который формирует dispatch_a2a_method на шлюзе:
+/// Substring used to recognize "method not found by the dispatcher" inside
+/// a generic application error (-32000 and similar). Taken verbatim from
+/// the format produced by dispatch_a2a_method on the gateway:
 /// `anyhow::bail!("method_not_found: {other}")`.
 const METHOD_NOT_FOUND_MARKER: &str = "method_not_found:";
 
-/// Строит ошибку из тела JSON-RPC `error` объекта, зная метод и wire_format
-/// текущего запроса — чтобы MethodNotFound сразу содержал подсказку.
+/// Builds an error from the JSON-RPC `error` object body, given the method and wire_format
+/// of the current request — so that MethodNotFound carries a hint right away.
 pub fn from_jsonrpc_error(
     code: i64,
     message: &str,
@@ -163,12 +163,12 @@ mod tests {
         ));
     }
 
-    /// Регрессия, найденная по факту из реального кода шлюза: неизвестный
-    /// метод на общем диспетчере даёт -32000, НЕ -32601. Прежняя версия
-    /// from_jsonrpc_error пропускала этот случай в generic RemoteError,
-    /// теряя подсказку про wire_format ровно там, где она нужнее всего —
-    /// опечатка в имени метода (например, чужой регистр) выглядит именно
-    /// так на стороне сервера.
+    /// Regression found from the real gateway code: an unknown
+    /// method on the shared dispatcher yields -32000, NOT -32601. The previous version
+    /// of from_jsonrpc_error let this case slip into a generic RemoteError,
+    /// losing the wire_format hint exactly where it is needed most —
+    /// a typo in the method name (e.g. foreign casing) looks exactly
+    /// like this on the server side.
     #[test]
     fn code_32000_with_method_not_found_text_is_recognized() {
         let err = from_jsonrpc_error(
@@ -190,11 +190,11 @@ mod tests {
         }
     }
 
-    /// Контрольный тест: -32000 БЕЗ маркера method_not_found — это обычная
-    /// ошибка приложения (например, отказ агента), не должна маскироваться
-    /// под MethodNotFound только по коду. Различие идёт по ТЕКСТУ, а не по
-    /// коду, потому что -32000 шлюз использует для широкого класса ошибок,
-    /// не только для несовпадения метода.
+    /// Control test: -32000 WITHOUT the method_not_found marker is an ordinary
+    /// application error (e.g. an agent refusal); it must not be masked
+    /// as MethodNotFound by code alone. The distinction is made by TEXT, not by
+    /// code, because the gateway uses -32000 for a wide class of errors,
+    /// not only for method mismatch.
     #[test]
     fn code_32000_without_marker_stays_generic_remote_error() {
         let err = from_jsonrpc_error(

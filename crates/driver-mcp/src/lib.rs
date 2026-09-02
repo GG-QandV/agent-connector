@@ -1,15 +1,15 @@
-//! `driver-mcp` — MCP client backend для `adapter_core::AgentDriver`.
+//! `driver-mcp` — MCP client backend for `adapter_core::AgentDriver`.
 //!
-//! Реализует `AgentDriver` поверх MCP client-соединения к внешнему MCP-серверу.
-//! Поддерживаются два транспорта: stdio (child-процесс) и Streamable HTTP
-//! (rmcp 0.8.5, reqwest). Progress транслируется в `DriverEvent::Progress`,
-//! отмена — через `CancellationToken`, который `tokio::select!` внутри
-//! spawn'нутой задачи превращает в `notifications/cancelled`.
+//! Implements `AgentDriver` over an MCP client connection to an external MCP server.
+//! Two transports are supported: stdio (child process) and Streamable HTTP
+//! (rmcp 0.8.5, reqwest). Progress is translated into `DriverEvent::Progress`,
+//! cancellation — via a `CancellationToken` that `tokio::select!` inside the
+//! spawned task turns into `notifications/cancelled`.
 //!
-//! Дополнительно к базовому циклу invoke/complete/cancel:
-//! - проверка версии MCP-протокола сервера после `initialize`;
-//! - валидация `request.input` против сохранённой `inputSchema` до `tools/call`
-//!   (безопасность, docs/driver-mcp-spec.md §8).
+//! In addition to the basic invoke/complete/cancel loop:
+//! - checking the server's MCP protocol version after `initialize`;
+//! - validating `request.input` against the stored `inputSchema` before `tools/call`
+//!   (security, docs/driver-mcp-spec.md §8).
 
 use adapter_core::{AgentDriver, CoreError, DriverCapabilities, DriverEvent};
 use adapter_model::{InvokeRequest, Part, PublicError, TaskId};
@@ -43,8 +43,8 @@ pub struct McpHttpConfig {
     pub token: Option<String>,
 }
 
-/// Версии MCP-протокола, которые `driver-mcp` принимает от сервера.
-/// Поддержка одной версии назад от текущей стабильной (2025-03-26).
+/// MCP protocol versions that `driver-mcp` accepts from the server.
+/// Support goes one version back from the current stable (2025-03-26).
 const SUPPORTED_PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 #[derive(thiserror::Error, Debug)]
@@ -59,18 +59,18 @@ pub enum McpDriverError {
     UnsupportedProtocolVersion(String),
 }
 
-/// `ClientHandler` — тонкая обёртка над встроенным SDK `ProgressDispatcher`.
-/// SDK сам маршрутизирует notification к нужному подписчику по токену.
-/// Дополнительно ретранслирует `notifications/tools/list_changed` через
-/// mpsc-канал: `McpClientHandler` создаётся ДО `McpDriver` (тот же порядок,
-/// что для progress), поэтому обратная ссылка на driver невозможна — канал
-/// решает конструирование без цикла: Sender создаётся раньше, Receiver
-/// слушается background-задачей уже после появления `Arc<McpDriver>`.
+/// `ClientHandler` — a thin wrapper over the built-in SDK `ProgressDispatcher`.
+/// The SDK itself routes each notification to the right subscriber by token.
+/// Additionally relays `notifications/tools/list_changed` through an
+/// mpsc channel: `McpClientHandler` is created BEFORE `McpDriver` (same order
+/// as for progress), so a back-reference to the driver is impossible — the channel
+/// solves cycle-free construction: Sender is created earlier, Receiver
+/// is polled by the background task only after `Arc<McpDriver>` exists.
 #[derive(Clone)]
 struct McpClientHandler {
     progress: ProgressDispatcher,
-    /// capacity 1 + try_send: если сигнал уже в очереди, второй не нужен —
-    /// background-задача всё равно сделает полный re-discovery.
+    /// capacity 1 + try_send: if a signal is already queued, a second one is not needed —
+    /// the background task will do a full re-discovery anyway.
     list_changed_tx: tokio::sync::mpsc::Sender<()>,
 }
 
@@ -92,10 +92,10 @@ impl ClientHandler for McpClientHandler {
         self.progress.handle_notification(params).await;
     }
 
-    // Типизированный метод SDK (rmcp 0.8.5 handler/client.rs): диспатчится
-    // автоматически из ServerNotification::ToolListChangedNotification.
-    // try_send, не send().await — не блокироваться и не паниковать, если
-    // сигнал уже в очереди (re-discovery всё равно покроет всё).
+    // Typed SDK method (rmcp 0.8.5 handler/client.rs): dispatched
+    // automatically from ServerNotification::ToolListChangedNotification.
+    // try_send, not send().await — neither block nor panic if the
+    // signal is already queued (re-discovery covers everything anyway).
     async fn on_tool_list_changed(&self, _context: NotificationContext<RoleClient>) {
         if self.list_changed_tx.try_send(()).is_err() {
             tracing::debug!(
@@ -109,21 +109,21 @@ type McpSession = rmcp::service::RunningService<RoleClient, McpClientHandler>;
 
 pub struct McpDriver {
     id: String,
-    /// id агента в `AgentRegistry` — нужен background-задаче list_changed
-    /// для поиска `RegisteredAgent` при hot-update skills.
+    /// agent id in the `AgentRegistry` — needed by the list_changed background
+    /// task to find the `RegisteredAgent` during skill hot updates.
     agent_id: adapter_model::AgentId,
-    /// Weak (не Arc) — не создавать цикл владения Registry -> Agent -> Driver
-    /// -> Registry; upgrade() вернёт None после shutdown registry.
+    /// Weak (not Arc) — must not create an ownership cycle Registry -> Agent -> Driver
+    /// -> Registry; upgrade() returns None after the registry shuts down.
     registry: std::sync::Weak<adapter_core::AgentRegistry>,
     session: Arc<McpSession>,
     handler: McpClientHandler,
-    /// Tool name -> input_schema (JSON Schema) для валидации input до вызова.
+    /// Tool name -> input_schema (JSON Schema) for validating input before the call.
     tool_schemas: Arc<tokio::sync::RwLock<HashMap<String, serde_json::Value>>>,
     allowed_tools: Vec<String>,
     default_timeout: Duration,
-    /// Активные запросы: TaskId -> CancellationToken. RequestHandle целиком
-    /// живёт внутри spawn'нутой задачи; снаружи только токен отмены, чтобы
-    /// `cancel()` не трогал moved-значение.
+    /// Active requests: TaskId -> CancellationToken. The RequestHandle lives
+    /// entirely inside the spawned task; outside only the CancellationToken, so
+    /// `cancel()` does not touch the moved value.
     active_handles: Arc<DashMap<TaskId, CancellationToken>>,
 }
 
@@ -162,9 +162,9 @@ impl McpDriver {
         .await
     }
 
-    /// Streamable HTTP транспорт (MCP 2025-03-26 spec). Токен кладётся в
-    /// Authorization: Bearer header; TLS-проверка — ответственность конфига
-    /// (`allow_http_development` в adapterd-config, см. main.rs).
+    /// Streamable HTTP transport (MCP 2025-03-26 spec). The token goes into the
+    /// Authorization: Bearer header; TLS verification is the config's
+    /// responsibility (`allow_http_development` in adapterd-config, see main.rs).
     pub async fn connect_http(
         id: impl Into<String>,
         config: McpHttpConfig,
@@ -230,19 +230,19 @@ impl McpDriver {
         driver.verify_protocol_version()?;
         driver.discover_tools().await?;
 
-        // Background-задача: реагирует на notifications/tools/list_changed.
-        // Держит Weak<McpDriver> (не Arc — не мешать shutdown) + Weak<AgentRegistry>
-        // (не создавать цикл). Канал решает порядок конструирования: Sender
-        // передан handler'у ДО того, как эта задача начала слушать Receiver.
+        // Background task: reacts to notifications/tools/list_changed.
+        // Holds Weak<McpDriver> (not Arc — don't block shutdown) + Weak<AgentRegistry>
+        // (no ownership cycle). The channel resolves the construction order: Sender
+        // was handed to the handler BEFORE this task started listening on Receiver.
         driver.spawn_list_changed_watcher(list_changed_rx);
 
         Ok(driver)
     }
 
-    /// Background-задача hot-update skills при tools/list_changed (ADR-0001
-    /// Решение 1). При сигнале: полный re-discovery, затем обновление
-    /// `RegisteredAgent.skills` через `update_skills()`. Если registry или
-    /// сам агент уже сброшены — задача завершается.
+    /// Background task for skill hot updates on tools/list_changed (ADR-0001
+    /// Decision 1). On a signal: full re-discovery, then updating
+    /// `RegisteredAgent.skills` via `update_skills()`. If the registry or
+    /// the agent itself is already dropped — the task exits.
     fn spawn_list_changed_watcher(self: &Arc<Self>, mut rx: tokio::sync::mpsc::Receiver<()>) {
         let driver = Arc::downgrade(self);
         let registry = self.registry.clone();
@@ -269,9 +269,9 @@ impl McpDriver {
                     tracing::warn!(agent_id = %agent_id.0, "agent no longer in registry, stopping watcher");
                     break;
                 };
-                // В skills идут только имена tools (ключи tool_schemas);
-                // сами схемы (input_schema) остаются в driver.tool_schemas —
-                // не дублируются в AgentRegistry.
+                // skills receives only tool names (keys of tool_schemas);
+                // the schemas themselves (input_schema) stay in driver.tool_schemas —
+                // not duplicated into AgentRegistry.
                 let new_skills: Vec<String> =
                     driver.tool_schemas.read().await.keys().cloned().collect();
                 agent.update_skills(new_skills);
@@ -280,7 +280,7 @@ impl McpDriver {
         });
     }
 
-    /// Проверка версии MCP-протокола сервера после initialize (см. spec §7).
+    /// Check the server's MCP protocol version after initialize (see spec §7).
     fn verify_protocol_version(&self) -> Result<(), McpDriverError> {
         let Some(info) = self.session.peer().peer_info() else {
             return Err(McpDriverError::UnsupportedProtocolVersion(
@@ -349,9 +349,9 @@ impl McpDriver {
         merged
     }
 
-    /// Валидация сформированных arguments против сохранённой inputSchema
-    /// (spec §8): быстрый понятный `InvalidRequest` до отправки tools/call,
-    /// а не непрозрачная MCP-ошибка.
+    /// Validate the assembled arguments against the stored inputSchema
+    /// (spec §8): a fast, clear `InvalidRequest` before tools/call is sent,
+    /// rather than an opaque MCP error.
     async fn validate_input(
         &self,
         skill_id: &str,
@@ -364,8 +364,8 @@ impl McpDriver {
             )));
         };
         let Ok(validator) = jsonschema::validator_for(&schema) else {
-            // Сервер отдал невалидную схему — не можем проверить, пропускаем.
-            // Это безопаснее, чем блокировать все вызовы из-за кривого сервера.
+            // The server returned an invalid schema — we cannot validate, skip.
+            // This is safer than blocking all calls due to a broken server.
             tracing::warn!(
                 skill_id,
                 "invalid inputSchema from server, skipping validation"
@@ -447,9 +447,9 @@ impl AgentDriver for McpDriver {
             arguments: Some(arguments),
         };
 
-        // Подтверждённый путь с progress: peer.send_request_with_option(...)
-        // -> RequestHandle. SDK сам генерирует progress_token — подписка на
-        // handle.progress_token ПОСЛЕ отправки, не заранее.
+        // Confirmed path with progress: peer.send_request_with_option(...)
+        // -> RequestHandle. The SDK generates progress_token itself — subscribe to
+        // handle.progress_token AFTER sending, not in advance.
         let options = PeerRequestOptions::default();
         let handle: RequestHandle<RoleClient> = self
             .session
@@ -461,8 +461,8 @@ impl AgentDriver for McpDriver {
             .await
             .map_err(|e: ServiceError| CoreError::Driver(e.to_string()))?;
 
-        // Вариант (б): снаружи храним только сигнал отмены, RequestHandle
-        // остаётся внутри spawn'нутой задачи.
+        // Variant (b): outside we store only the cancel signal, the RequestHandle
+        // stays inside the spawned task.
         let cancel_token = CancellationToken::new();
         self.active_handles.insert(task_id, cancel_token.clone());
 
@@ -476,10 +476,10 @@ impl AgentDriver for McpDriver {
         let timeout = self.default_timeout;
         let active_handles = self.active_handles.clone();
 
-        // handle.cancel(self, reason) потребляет RequestHandle, а его нужно
-        // отдать в await_response() в основной ветке select!. Поэтому
-        // клонируем peer (Clone) и id до этого и в cancel-ветке отправляем
-        // CancelledNotification вручную — 1:1 код handle.cancel() из SDK
+        // handle.cancel(self, reason) consumes the RequestHandle, but it must be
+        // handed to await_response() in the main arm of select!. Therefore
+        // we clone peer (Clone) and id beforehand and, in the cancel arm, send
+        // CancelledNotification manually — a 1:1 copy of the SDK's handle.cancel()
         // (0.8.5 service.rs:281).
         let cancel_peer = handle.peer.clone();
         let cancel_request_id = handle.id.clone();
@@ -487,16 +487,16 @@ impl AgentDriver for McpDriver {
         tokio::spawn(async move {
             let _ = tx.send(DriverEvent::Accepted).await;
 
-            // Слушаем progress events параллельно с ожиданием финального
-            // ответа. ProgressSubscriber — Stream, Drop = автоотписка, так
-            // что просто выходим из scope в конце — не нужен явный unsubscribe.
+            // Listen for progress events in parallel with awaiting the final
+            // response. ProgressSubscriber is a Stream, Drop = auto-unsubscribe, so
+            // we just leave scope at the end — no explicit unsubscribe needed.
             let progress_task = {
                 let tx = tx.clone();
                 tokio::spawn(async move {
                     while let Some(update) = progress_subscriber.next().await {
                         let percent = match (
                             update.progress,
-                            /* total, если есть в модели */ None::<f64>,
+                            /* total, if the model has one */ None::<f64>,
                         ) {
                             (p, Some(total)) if total > 0.0 => Some(((p / total) * 100.0) as u8),
                             _ => None,
@@ -507,8 +507,8 @@ impl AgentDriver for McpDriver {
                 })
             };
 
-            // RequestHandle доступен здесь — именно тут выполняем handle.cancel()
-            // при внешнем сигнале отмены через cancel_token.
+            // RequestHandle is available here — this is exactly where handle.cancel()
+            // runs on an external cancel signal coming through cancel_token.
             let outcome = tokio::select! {
                 result = tokio::time::timeout(timeout, handle.await_response()) => {
                     match result {
@@ -567,10 +567,10 @@ impl AgentDriver for McpDriver {
     }
 
     async fn cancel(&self, task_id: TaskId) -> Result<(), CoreError> {
-        // Снаружи — только сигнал отмены. Сам handle.cancel(reason) выполнит
-        // spawn'нутая задача в ветке `_ = cancel_token.cancelled()`, где
-        // RequestHandle доступен. handle.cancel сам шлёт notifications/cancelled
-        // с корректным request_id — отдельный notify_cancelled не нужен.
+        // Outside — only the cancel signal. The spawned task runs handle.cancel(reason)
+        // in the `_ = cancel_token.cancelled()` arm, where RequestHandle is
+        // available. handle.cancel itself sends notifications/cancelled with the
+        // correct request_id — a separate notify_cancelled is not needed.
         if let Some(entry) = self.active_handles.get(&task_id) {
             entry.value().cancel();
         }

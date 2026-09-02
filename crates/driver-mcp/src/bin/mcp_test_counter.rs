@@ -1,14 +1,14 @@
-//! Минимальный MCP test server — порт `examples/servers/src/counter_stdio.rs`
-//! из `modelcontextprotocol/rust-sdk`, адаптированный под rmcp 0.8.5 API.
+//! Minimal MCP test server — a port of `examples/servers/src/counter_stdio.rs`
+//! from `modelcontextprotocol/rust-sdk`, adapted to the rmcp 0.8.5 API.
 //!
-//! Поддерживает два транспорта:
-//! - stdio (по умолчанию): запускается integration test'ами через
+//! Supports two transports:
+//! - stdio (default): launched by integration tests via
 //!   `CARGO_BIN_EXE_mcp_test_counter`;
-//! - streamable HTTP: если задана env `MCP_TEST_COUNTER_HTTP=127.0.0.1:PORT`,
-//!   сервер слушает HTTP на этом адресе (endpoint `POST /mcp`).
+//! - streamable HTTP: if env `MCP_TEST_COUNTER_HTTP=127.0.0.1:PORT` is set,
+//!   the server listens for HTTP on that address (endpoint `POST /mcp`).
 //!
-//! Tools: `increment`, `get_value` (счётчик) и `long_task` (sleep 10s — для
-//! теста cancel).
+//! Tools: `increment`, `get_value` (counter) and `long_task` (sleep 10s — for
+//! the cancel test).
 
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},

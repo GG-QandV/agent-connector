@@ -1,11 +1,11 @@
 //! crates/driver-a2a-client/src/wire/sdk.rs
 //!
-//! Официальный a2a-rs SDK JSON-RPC слой: методы SendMessage/GetTask/
-//! CancelTask, proto-поля (TASK_STATE_*, ROLE_*), обёртка {"task": ...}.
-//! Источник имён и состояний: a2a/src/jsonrpc.rs:138, a2a/src/types.rs
-//! (см. TZ-driver-a2a-wire-format.md §3 — сверено с живым тестом adapterd,
-//! который вернул -32700 на part {"kind": ...} и ожидает TASK_STATE_*
-//! в верхнем регистре с подчёркиванием, включая "TASK_STATE_CANCELLED").
+//! Official a2a-rs SDK JSON-RPC layer: SendMessage/GetTask/
+//! CancelTask methods, proto fields (TASK_STATE_*, ROLE_*), {"task": ...} wrapper.
+//! Source of names and states: a2a/src/jsonrpc.rs:138, a2a/src/types.rs
+//! (see TZ-driver-a2a-wire-format.md §3 — cross-checked against the live adapterd test,
+//! which returned -32700 for a part {"kind": ...} and expects TASK_STATE_*
+//! in upper case with underscores, including "TASK_STATE_CANCELLED").
 
 use super::{A2aOperation, A2aWire, NormalizedPart, NormalizedState, NormalizedTask};
 use crate::error::A2aClientError;

@@ -1,9 +1,9 @@
-//! crates/adapterctl/src/install_flow.rs — связывает StorageChoice ->
-//! ManagedPostgresPlan/DSN validation -> запись adapter.yaml + .env ->
-//! platform service registration -> InstallSummary. Слияние черновиков:
-//!   - adapterctl_install_flow.rs (база)
+//! crates/adapterctl/src/install_flow.rs — wires StorageChoice ->
+//! ManagedPostgresPlan/DSN validation -> writing adapter.yaml + .env ->
+//! platform service registration -> InstallSummary. Merge of drafts:
+//!   - adapterctl_install_flow.rs (base)
 //!   - adapterctl_install_flow_patch.rs (config_template::load + uninstall_flow)
-//!   - adapterctl_install_flow_preflight_patch.rs (Docker preflight до cargo build)
+//!   - adapterctl_install_flow_preflight_patch.rs (Docker preflight before cargo build)
 
 use crate::config_template;
 use crate::managed_docker::{self, DockerError, ManagedPostgresPlan};
@@ -43,7 +43,7 @@ pub struct DockerSummary {
     pub container_name: String,
 }
 
-/// Шаг 1: определить StorageChoice — из флага, либо интерактивным prompt'ом.
+/// Step 1: determine StorageChoice — from the flag, or via an interactive prompt.
 pub fn resolve_storage_choice(flag: Option<StorageChoice>) -> Result<StorageChoice, InstallError> {
     if let Some(choice) = flag {
         return Ok(choice);
@@ -76,8 +76,8 @@ pub fn resolve_storage_choice(flag: Option<StorageChoice>) -> Result<StorageChoi
     }
 }
 
-/// Шаг 2: по выбору строит ResolvedStorage. Для Postgres-вариантов — РЕАЛЬНО
-/// проверяет соединение (`SELECT 1`).
+/// Step 2: builds ResolvedStorage from the choice. For Postgres variants it
+/// REALLY checks the connection (`SELECT 1`).
 pub async fn resolve_storage(
     choice: StorageChoice,
     data_dir: &Path,
@@ -146,7 +146,7 @@ pub async fn resolve_storage(
     }
 }
 
-/// Реальная проверка `SELECT 1` через tokio-postgres.
+/// Real `SELECT 1` check via tokio-postgres.
 async fn validate_postgres_connection(dsn: &str) -> Result<(), InstallError> {
     let (client, connection) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
         .await
@@ -166,7 +166,7 @@ async fn validate_postgres_connection(dsn: &str) -> Result<(), InstallError> {
     Ok(())
 }
 
-/// Шаг 3: пишет adapter.yaml (без секретов) и .env (с секретами).
+/// Step 3: writes adapter.yaml (without secrets) and .env (with secrets).
 pub fn write_config_files(
     prefix: &Path,
     resolved_storage: &ResolvedStorage,
@@ -200,7 +200,7 @@ pub fn write_config_files(
     Ok((config_path, env_path))
 }
 
-/// Полный install-flow, вызываемый из main.rs Command::Install.
+/// Full install-flow, called from main.rs Command::Install.
 #[allow(clippy::too_many_arguments)]
 pub async fn run_install(
     prefix: PathBuf,
@@ -223,8 +223,8 @@ pub async fn run_install(
                 "ManagedDockerPostgres selected without --confirm-docker".into(),
             ));
         }
-        // Preflight ДО cargo build — пользователь узнаёт о недоступности
-        // Docker за секунды, не после минут компиляции adapterd.
+        // Preflight BEFORE cargo build — the user learns about Docker being
+        // unavailable within seconds, not after minutes of compiling adapterd.
         managed_docker::preflight_check().await.map_err(|e| {
             InstallError::Storage(format!(
                 "Docker preflight check failed before proceeding with managed-docker-postgres: {e}"
@@ -232,7 +232,7 @@ pub async fn run_install(
         })?;
     }
 
-    // ШАГ 3: загрузка реального шаблона агентов ДО build/install — fail-fast.
+    // STEP 3: load the real agents template BEFORE build/install — fail-fast.
     let agents_template = config_template::load(config_template_path.as_deref(), repo_root)
         .map_err(|e| InstallError::Storage(format!("agents template invalid: {e}")))?;
 

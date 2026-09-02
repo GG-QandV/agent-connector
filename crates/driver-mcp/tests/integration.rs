@@ -1,9 +1,9 @@
-//! Integration test: `driver-mcp` против реального MCP stdio-сервера
-//! `mcp_test_counter` (bin в этом же crate).
+//! Integration test: `driver-mcp` against a real MCP stdio server
+//! `mcp_test_counter` (a bin in this same crate).
 //!
-//! Полный цикл: connect_stdio -> discover_tools (находит tool) -> invoke() ->
-//! Completed с ожидаемым content -> cancel() во время long-running tool call ->
-//! spawn'нутая задача завершается, Cancelled доставляется, orphaned tasks нет.
+//! Full cycle: connect_stdio -> discover_tools (finds the tool) -> invoke() ->
+//! Completed with the expected content -> cancel() during a long-running tool call ->
+//! the spawned task finishes, Cancelled is delivered, no orphaned tasks.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -72,7 +72,7 @@ async fn discovery_finds_counter_tools() {
 
     assert!(driver.health().await.is_ok());
 
-    // invoke с tool, которого нет в discover — должен быть отклонён.
+    // invoke with a tool absent from discovery — must be rejected.
     let err = driver
         .invoke(
             uuid::Uuid::new_v4(),
@@ -115,7 +115,7 @@ async fn invoke_get_value_completes_with_text() {
         [Part::Text { text }] if text == "1"
     ));
 
-    // Второй invoke — значение должно вырасти до 2.
+    // Second invoke — the value should have grown to 2.
     let task_id = uuid::Uuid::new_v4();
     let rx = driver
         .invoke(task_id, invoke_request("get_value", vec![]))
@@ -154,15 +154,15 @@ async fn cancel_long_task_delivers_cancelled_and_no_orphan_tasks() {
         .await
         .expect("invoke long_task");
 
-    // Ждём Accepted, затем отменяем.
+    // Wait for Accepted, then cancel.
     let accepted = rx
         .recv()
         .await
         .expect("Accepted event expected before cancel");
     assert!(matches!(accepted, DriverEvent::Accepted));
 
-    // CancellationToken подхватывается spawn'нутой задачей: cancel() снаружи
-    // лишь сигналит, handle.cancel() выполняется внутри select!.
+    // The CancellationToken is picked up by the spawned task: cancel() outside
+    // only signals, handle.cancel() runs inside select!.
     driver.cancel(task_id).await.expect("cancel long_task");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     loop {
@@ -172,11 +172,11 @@ async fn cancel_long_task_delivers_cancelled_and_no_orphan_tasks() {
         }
         match tokio::time::timeout(remaining, rx.recv()).await {
             Ok(Some(event)) => {
-                // Должен прийти Cancelled до истечения long_task (10s).
+                // Cancelled must arrive before long_task (10s) expires.
                 if matches!(event, DriverEvent::Cancelled) {
                     return;
                 }
-                // Progress или Accepted — продолжаем ждать.
+                // Progress or Accepted — keep waiting.
             }
             Ok(None) => panic!("channel closed before Cancelled"),
             Err(_) => break,
@@ -198,7 +198,7 @@ async fn input_schema_validation_rejects_missing_required_field() {
     .await
     .expect("connect to counter server");
 
-    // echo требует обязательное поле message — без него InvalidRequest.
+    // echo requires the mandatory field message — without it, InvalidRequest.
     let err = driver
         .invoke(uuid::Uuid::new_v4(), invoke_request("echo", vec![]))
         .await
@@ -206,7 +206,7 @@ async fn input_schema_validation_rejects_missing_required_field() {
     assert!(matches!(err, CoreError::InvalidRequest(_)));
     assert!(err.to_string().contains("message"));
 
-    // С валидным input — проходит.
+    // With valid input — it passes.
     let rx = driver
         .invoke(
             uuid::Uuid::new_v4(),
@@ -235,7 +235,7 @@ async fn input_schema_validation_rejects_missing_required_field() {
 
 #[tokio::test]
 async fn http_transport_full_roundtrip() {
-    // Поднимаем counter сервер в http-режиме на свободном порту.
+    // Start the counter server in http mode on a free port.
     let addr = "127.0.0.1:0";
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_mcp_test_counter"));
     let mut server = tokio::process::Command::new(&bin)
@@ -245,7 +245,7 @@ async fn http_transport_full_roundtrip() {
         .spawn()
         .expect("spawn counter http server");
 
-    // Узнаём фактический порт: сервер печатает его в stderr. Ждём строку.
+    // Learn the actual port: the server prints it to stderr. Wait for the line.
     let stderr = server.stderr.take().expect("stderr");
     let mut lines = tokio::io::BufReader::new(stderr).lines();
     let mut http_addr = None;
@@ -297,8 +297,8 @@ async fn http_transport_full_roundtrip() {
 
 #[tokio::test]
 async fn protocol_version_is_verified_on_connect() {
-    // Counter server (rmcp 0.8.5) отдаёт поддерживаемую версию — подключение
-    // должно пройти, verify_protocol_version не должен отклонить.
+    // The counter server (rmcp 0.8.5) reports a supported version — the connection
+    // must succeed, verify_protocol_version must not reject it.
     let driver = McpDriver::connect_stdio(
         "test-counter",
         counter_config(),

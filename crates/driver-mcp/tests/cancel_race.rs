@@ -1,16 +1,16 @@
-//! §1 из docs/design/concurrency_race_tests.rs: cancel-race в driver-mcp.
+//! §1 from docs/design/concurrency_race_tests.rs: cancel-race in driver-mcp.
 //!
-//! В отличие от исходного мока в docs/design — здесь тестируется РЕАЛЬНЫЙ
-//! `McpDriver` против реального MCP stdio-сервера (`mcp_test_counter`, bin
-//! этого crate), с tool'ом `delayed(delay_ms)`, дающим управляемую задержку
-//! ответа. Именно так гонка между `cancel()` и естественным завершением
-//! воспроизводится на настоящем коде, а не на копии его логики.
+//! Unlike the original mock in docs/design — this tests the REAL
+//! `McpDriver` against a real MCP stdio server (`mcp_test_counter`, a bin
+//! of this crate), with the `delayed(delay_ms)` tool providing a controllable
+//! response delay. This is how the race between `cancel()` and natural completion
+//! is reproduced on the real code, not on a copy of its logic.
 //!
-//! Инварианты:
-//! - на каждую задачу эмитируется ровно ОДНО terminal-событие
-//!   (Completed XOR Failed XOR Cancelled), никогда не два;
-//! - после terminal-события канал закрывается (spawn завершился) — это
-//!   observable-эквивалент "active_handles не течёт".
+//! Invariants:
+//! - each task emits exactly ONE terminal event
+//!   (Completed XOR Failed XOR Cancelled), never two;
+//! - after the terminal event the channel closes (the spawn finished) — this is
+//!   the observable equivalent of "active_handles does not leak".
 
 use std::{path::PathBuf, time::Duration};
 
@@ -43,8 +43,8 @@ fn delayed_invoke(delay_ms: u64) -> InvokeRequest {
     }
 }
 
-/// Читает события до terminal-события, затем проверяет, что канал закрыт
-/// (spawn завершился). Возвращает terminal-событие.
+/// Reads events until the terminal event, then checks that the channel is closed
+/// (the spawn finished). Returns the terminal event.
 async fn await_terminal_and_closed(mut rx: mpsc::Receiver<DriverEvent>) -> DriverEvent {
     let terminal = loop {
         let event = rx
@@ -58,9 +58,9 @@ async fn await_terminal_and_closed(mut rx: mpsc::Receiver<DriverEvent>) -> Drive
             break event;
         }
     };
-    // Terminal отправлен -> spawn должен завершиться и дропнуть sender ->
-    // канал обязан быть закрыт. Это observable-эквивалент отсутствия утечки
-    // active_handles (remove() выполнен до завершения задачи).
+    // Terminal sent -> the spawn must finish and drop the sender ->
+    // the channel must be closed. This is the observable equivalent of no
+    // active_handles leak (remove() runs before the task finishes).
     assert!(
         rx.recv().await.is_none(),
         "channel must close after terminal event (spawn finished, no leak)"
@@ -75,8 +75,8 @@ fn is_terminal(event: &DriverEvent) -> bool {
     )
 }
 
-/// Гонка cancel() vs завершение для одного task: при любых таймингах ровно
-/// одно terminal-событие, никогда Completed+Cancelled вместе.
+/// Race between cancel() and completion for one task: under any timings exactly
+/// one terminal event, never Completed+Cancelled together.
 #[tokio::test(flavor = "multi_thread")]
 async fn cancel_or_complete_never_both_and_channel_closes() {
     let driver = McpDriver::connect_stdio(
@@ -90,7 +90,7 @@ async fn cancel_or_complete_never_both_and_channel_closes() {
     .await
     .expect("connect to counter server");
 
-    // (а) cancel приходит ДО завершения — должен выиграть Cancelled.
+    // (a) cancel arrives BEFORE completion — Cancelled must win.
     for delay_ms in [10u64, 50, 100] {
         let task_id = uuid::Uuid::new_v4();
         let rx = driver
@@ -106,7 +106,7 @@ async fn cancel_or_complete_never_both_and_channel_closes() {
         );
     }
 
-    // (б) завершение приходит раньше cancel — должен выиграть Completed.
+    // (b) completion arrives before cancel — Completed must win.
     {
         let task_id = uuid::Uuid::new_v4();
         let rx = driver
@@ -126,8 +126,8 @@ async fn cancel_or_complete_never_both_and_channel_closes() {
     }
 }
 
-/// Стресс: много одновременных invoke+cancel пар. Суммарно эмитировано ровно
-/// N terminal-событий — ни одного дублирующего, ни одного потерянного.
+/// Stress: many concurrent invoke+cancel pairs. Exactly N terminal events are
+/// emitted in total — no duplicates, none lost.
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_cancel_storm_exact_one_event_per_task() {
     let driver = std::sync::Arc::new(
@@ -156,8 +156,8 @@ async fn concurrent_cancel_storm_exact_one_event_per_task() {
         receivers.push(rx);
     }
 
-    // Отменяем каждую вторую задачу в параллельных тасках — провоцируем
-    // гонку на каждой из них одновременно.
+    // Cancel every second task in parallel tasks — provoking the
+    // race on each of them simultaneously.
     let mut cancels = Vec::new();
     for &task_id in task_ids.iter().step_by(2) {
         let driver = driver.clone();

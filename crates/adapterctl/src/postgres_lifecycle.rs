@@ -1,7 +1,7 @@
-//! crates/adapterctl/src/postgres_lifecycle.rs — backup/upgrade для
-//! managed-docker-postgres профиля. Слияние черновиков:
+//! crates/adapterctl/src/postgres_lifecycle.rs — backup/upgrade for the
+//! managed-docker-postgres profile. Merge of drafts:
 //!   - adapterctl_postgres_lifecycle.rs (backup/upgrade)
-//!   - adapterctl_graceful_cancel.rs часть 1 (atomic backup + graceful cancel)
+//!   - adapterctl_graceful_cancel.rs part 1 (atomic backup + graceful cancel)
 
 use bollard::exec::{CreateExecOptions, StartExecResults};
 use bollard::Docker;
@@ -65,8 +65,8 @@ async fn verify_ownership(docker: &Docker) -> Result<(), LifecycleError> {
     Ok(())
 }
 
-/// Atomic backup: пишет в .tmp, rename в final_path только при успехе
-/// (exit_code==0 И size>0). При Ctrl+C .tmp удаляется явно.
+/// Atomic backup: writes to .tmp, renames to final_path only on success
+/// (exit_code==0 AND size>0). On Ctrl+C the .tmp file is removed explicitly.
 pub async fn backup(output_path: &Path) -> Result<(), LifecycleError> {
     let tmp_path = tmp_path_for(output_path);
 
@@ -157,15 +157,15 @@ async fn backup_inner(final_path: &Path, tmp_path: &Path) -> Result<(), Lifecycl
         ));
     }
 
-    // Единственная точка успеха: atomic rename tmp -> final.
+    // The single point of success: atomic rename tmp -> final.
     tokio::fs::rename(tmp_path, final_path).await?;
 
     Ok(())
 }
 
-/// Upgrade — ВСЕГДА начинается с обязательного backup. Не принимает
-/// --skip-backup: upgrade не должен быть однокомандной операцией, которая
-/// случайно теряет данные.
+/// Upgrade — ALWAYS starts with a mandatory backup. It does not accept
+/// --skip-backup: an upgrade must not be a one-command operation that
+/// accidentally loses data.
 pub async fn upgrade(target_image_tag: &str, prefix: &Path) -> Result<(), LifecycleError> {
     if target_image_tag == "latest" || !target_image_tag.contains(':') {
         return Err(LifecycleError::UpgradeAborted(format!(

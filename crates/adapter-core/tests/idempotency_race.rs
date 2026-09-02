@@ -1,14 +1,14 @@
-//! §4 из docs/design/concurrency_race_tests.rs: idempotency-key race.
+//! §4 from docs/design/concurrency_race_tests.rs: idempotency-key race.
 //!
-//! В отличие от мока в docs/design — тестируется РЕАЛЬНЫЙ
-//! `MemoryTaskStore::create_or_get_idempotent`. Barrier заставляет все N
-//! задач стартовать insert-or-get практически одновременно — это ключевое
-//! отличие от sequential "create, then create again" теста, который гонку
-//! никогда не поймает.
+//! Unlike the mock in docs/design — the REAL
+//! `MemoryTaskStore::create_or_get_idempotent` that is tested. The barrier makes all N
+//! tasks start insert-or-get almost simultaneously — this is the key
+//! difference from the sequential "create, then create again" test, which would never
+//! catch the race.
 //!
-//! Инвариант: из N одновременных create_or_get с одним ключом ровно одна
-//! задача наблюдает `Created`, остальные — `Existing`, и все получают один
-//! и тот же task_id.
+//! Invariant: of N concurrent create_or_get calls with one key, exactly one
+//! task observes `Created`, the rest — `Existing`, and all get the same
+//! task_id.
 
 use std::sync::Arc;
 

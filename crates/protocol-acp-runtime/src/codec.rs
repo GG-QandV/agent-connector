@@ -1,4 +1,4 @@
-//! JSON-RPC 2.0 wire codec для ACP stdio.
+//! JSON-RPC 2.0 wire codec for ACP stdio.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -48,12 +48,12 @@ pub struct JsonRpcResponse {
 }
 
 impl JsonRpcRequest {
-    /// Разобрать строку. Возвращает Ok(Some(request)) для валидного JSON-RPC
-    /// request/notification, Ok(None) для malformed/invalid, либо Err с
-    /// конкретным JSON-RPC error (для oversized line).
+    /// Parse a line. Returns Ok(Some(request)) for a valid JSON-RPC
+    /// request/notification, Ok(None) for malformed/invalid, or Err with
+    /// a concrete JSON-RPC error (for an oversized line).
     pub fn parse(line: &str) -> Result<Option<Self>, (JsonRpcError, Option<JsonRpcId>)> {
         let value: Value = serde_json::from_str(line).map_err(|_| (parse_error(), None))?;
-        // Если это response — не наш случай (мы — сервер). Требуем request.
+        // If this is a response — not our case (we are a server). A request is required.
         let Some(object) = value.as_object() else {
             return Err((invalid_request("request must be a JSON object"), None));
         };
@@ -168,8 +168,8 @@ mod tests {
 
     #[test]
     fn top_level_array_is_invalid_request_not_parse_error() {
-        // Top-level non-object JSON должен быть invalid_request (-32600),
-        // а НЕ parse_error (-32700): это валидный JSON, но не объект request.
+        // Top-level non-object JSON must be invalid_request (-32600),
+        // NOT parse_error (-32700): this is valid JSON, but not a request object.
         let line = r#"[1,2,3]"#;
         let (error, id) = JsonRpcRequest::parse(line).unwrap_err();
         assert_eq!(error.code, INVALID_REQUEST);

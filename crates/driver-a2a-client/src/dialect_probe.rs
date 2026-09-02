@@ -1,12 +1,12 @@
 //! crates/driver-a2a-client/src/dialect_probe.rs
 //!
-//! Идентичен по алгоритму серверной половине (gatewayd/src/dialect_probe.rs):
-//! пробуем SDK (GetTask/{"name":"tasks/<uuid>"}), затем Spec (tasks/get/
-//! {"id":"<uuid>"}); решение — по ДВУМ независимым признакам "метод не
-//! распознан": коду -32601 (стандарт JSON-RPC 2.0) ЛИБО нормализованному
-//! тексту ошибки, содержащему "method not found" (покрывает наш маркер
-//! шлюза "method_not_found:", стандартное "Method not found" и lowercase —
-//! см. looks_like_method_not_found и error.rs::from_jsonrpc_error).
+//! Identical in algorithm to the server-side half (gatewayd/src/dialect_probe.rs):
+//! try SDK (GetTask/{"name":"tasks/<uuid>"}), then Spec (tasks/get/
+//! {"id":"<uuid>"}); the decision is made on TWO independent signs of "method not
+//! recognized": code -32601 (standard JSON-RPC 2.0) OR a normalized
+//! error text containing "method not found" (covers our gateway marker
+//! "method_not_found:", the standard "Method not found" and lowercase —
+//! see looks_like_method_not_found and error.rs::from_jsonrpc_error).
 
 use crate::error::A2aClientError;
 use crate::wire::{sdk::A2aSdkWire, spec::A2aSpecWire, A2aOperation, A2aWire};
@@ -14,23 +14,23 @@ use serde_json::Value as JsonValue;
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Детект по Agent Card (ТЗ §3.2 п.4).
+/// Detection via Agent Card (requirements doc §3.2 item 4).
 ///
-/// ВАЖНО (D2, честное признание — не заглушка "для вида"): канал сейчас
-/// НЕФУНКЦИОНАЛЕН и намеренно всегда возвращает None. Причина
-/// семантическая: поле `protocolVersion` спеки AgentCard описывает версию
-/// A2A-протокола ("1.0", "0.9", ...), а НЕ выбор wire-реализации
-/// (sdk vs spec). Прежний маппинг "1.x -> Sdk, 0.x -> Spec" был ошибкой:
-/// шлюз на спеке 1.0 с плоским Task честно отдаст "1.0" в карточке, но
-/// это spec-диалект, а не sdk. Спека не содержит поля, которое надёжно
-/// отличало бы wire-реализацию, поэтому единственно корректное поведение —
-/// None: резолюция (resolve_auto_wire) падает на эмпирический зонд,
-/// который хотя бы проверяет реальное поведение endpoint.
+/// IMPORTANT (D2, honest admission — not a stub "for show"): the channel is currently
+/// NON-FUNCTIONAL and deliberately always returns None. The reason is
+/// semantic: the AgentCard spec's `protocolVersion` field describes the A2A protocol
+/// version ("1.0", "0.9", ...), NOT the wire-implementation choice
+/// (sdk vs spec). The old mapping "1.x -> Sdk, 0.x -> Spec" was a mistake:
+/// a gateway on spec 1.0 with a flat Task will honestly report "1.0" in the card, but
+/// that is the spec dialect, not sdk. The spec contains no field that reliably
+/// distinguishes the wire implementation, so the only correct behavior is
+/// None: resolution (resolve_auto_wire) falls back to the empirical probe,
+/// which at least checks the real behavior of the endpoint.
 ///
-/// Функция оставлена как ТОЧКА РАСШИРЕНИЯ: если спека когда-нибудь
-/// добавит поле, отличающее wire-реализацию, детект реализуется здесь —
-/// порядок в resolve_auto_wire() (AgentCard первым, зонд fallback) менять
-/// не придётся.
+/// The function is kept as an EXTENSION POINT: if the spec ever
+/// adds a field distinguishing the wire implementation, detection is implemented here —
+/// the order in resolve_auto_wire() (AgentCard first, probe fallback) will not need
+/// changing.
 pub async fn detect_from_agent_card(
     _client: &reqwest::Client,
     _agent_card_url: &str,
@@ -128,22 +128,22 @@ async fn probe_recognizes(
     Ok(true)
 }
 
-/// Распознаёт "метод не найден" в JSON-RPC-ошибке по ДВУМ независимым
-/// признакам (D1):
-///   1. code == -32601 — стандарт JSON-RPC 2.0, зарезервирован ровно под
-///      "Method not found". Любой сервер, отвечающий по спеке (не только
-///      наш шлюз), вернёт его на неизвестный метод — без нашего
-///      специфичного маркера.
-///   2. Нормализованный текст ошибки содержит подстроку "method not found".
-///      Нормализация = lowercase + '_' -> ' ', поэтому покрываются три
-///      варианта формулировки: наш маркер шлюза "method_not_found:<name>",
-///      стандартный JSON-RPC "Method not found" и распространённый
+/// Recognizes "method not found" in a JSON-RPC error by TWO independent
+/// signs (D1):
+///   1. code == -32601 — standard JSON-RPC 2.0, reserved exactly for
+///      "Method not found". Any server answering per the spec (not only
+///      our gateway) will return it for an unknown method — without our
+///      specific marker.
+///   2. The normalized error text contains the substring "method not found".
+///      Normalization = lowercase + '_' -> ' ', so three phrasing
+///      variants are covered: our gateway marker "method_not_found:<name>",
+///      the standard JSON-RPC "Method not found" and the common
 ///      lowercase "method not found".
 ///
-/// До D1-фикса зонд смотрел только на подстроку "method_not_found:" и
-/// ложно принимал стандартный ответ -32601 "Method not found" за признак
-/// того, что диалект подходит (маркер не найден -> Ok(true)), т.е. считал
-/// неверный диалект распознанным.
+/// Before the D1 fix the probe only looked at the "method_not_found:" substring and
+/// falsely took the standard -32601 "Method not found" response as a sign
+/// that the dialect fits (marker not found -> Ok(true)), i.e. considered
+/// a wrong dialect recognized.
 fn looks_like_method_not_found(code: i64, message: &str) -> bool {
     if code == -32601 {
         return true;
@@ -232,11 +232,11 @@ mod tests {
 
     #[tokio::test]
     async fn probe_falls_back_to_spec_when_standard_jsonrpc_method_not_found() {
-        // D1-регрессия: сервер, отвечающий СТАНДАРТНЫМ JSON-RPC -32601
-        // "Method not found" (без нашего маркера "method_not_found:"), на
-        // GetTask. До фикса зонд ложно принимал такой ответ за признак
-        // SDK-диалекта. Теперь -32601 распознаётся как "метод не найден",
-        // и зонд корректно падает на spec.
+        // D1 regression: server answering with STANDARD JSON-RPC -32601
+        // "Method not found" (without our "method_not_found:" marker) to
+        // GetTask. Before the fix the probe falsely took such an answer as a sign
+        // of the SDK dialect. Now -32601 is recognized as "method not found",
+        // and the probe correctly falls back to spec.
         use wiremock::matchers::{body_partial_json, method};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -271,10 +271,10 @@ mod tests {
 
     #[tokio::test]
     async fn probe_falls_back_to_spec_when_textual_method_not_found_variants() {
-        // D1: тот же сценарий через нормализованный текст — сервер отвечает
-        // lowercase "method not found" (без кода -32601 и без маркера
-        // шлюза). Три варианта формулировки сводятся нормализацией к одной
-        // подстроке "method not found".
+        // D1: the same scenario via normalized text — the server answers
+        // lowercase "method not found" (without code -32601 and without the
+        // gateway marker). Three phrasing variants reduce via normalization to one
+        // substring "method not found".
         use wiremock::matchers::{body_partial_json, method};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -309,11 +309,11 @@ mod tests {
 
     #[tokio::test]
     async fn agent_card_always_returns_none_until_spec_grows_a_wire_field() {
-        // D2: детект по Agent Card НЕФУНКЦИОНАЛЕН — спека AgentCard не
-        // содержит поля, надёжно отличающего wire-реализацию (protocolVersion
-        // — версия протокола, не выбор реализации). detect_from_agent_card
-        // всегда возвращает None, резолюция падает на зонд. Даже с доступной
-        // карточкой с protocolVersion 1.0 не угадываем wire.
+        // D2: Agent Card detection is NON-FUNCTIONAL — the AgentCard spec does not
+        // contain a field reliably distinguishing the wire implementation (protocolVersion
+        // is a protocol version, not an implementation choice). detect_from_agent_card
+        // always returns None, resolution falls back to the probe. Even with an available
+        // card reporting protocolVersion 1.0 we do not guess the wire.
         use wiremock::matchers::{method, path};
         use wiremock::{Mock, MockServer, ResponseTemplate};
 

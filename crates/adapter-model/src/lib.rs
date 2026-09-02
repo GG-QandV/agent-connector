@@ -118,8 +118,8 @@ pub struct CoreEvent {
 
 #[derive(Clone, Debug)]
 pub struct InvokeRequest {
-    /// Явный task_id (для wire-слоёв A2A/ACP, где id генерирует клиент).
-    /// Если None — core генерирует новый UUID.
+    /// Explicit task_id (for A2A/ACP wire layers, where the client generates the id).
+    /// If None — core generates a new UUID.
     pub task_id: Option<TaskId>,
     pub agent_id: Option<AgentId>,
     pub skill_id: Option<String>,

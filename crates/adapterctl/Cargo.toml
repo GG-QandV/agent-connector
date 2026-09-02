@@ -26,10 +26,10 @@ tokio-postgres = "0.7"
 tracing.workspace = true
 uuid.workspace = true
 
-# TODO (не блокирует MVP):
+# TODO (does not block the MVP):
 # - atty -> is-terminal (RUSTSEC-2021-0145, Windows redirected handles)
-# - sc.exe -> windows-service crate (нативная интеграция со stop/pause событиями)
-# - serde_yaml deprecated -> преемник (синхронно с adapterd, оба крейта на нём)
+# - sc.exe -> windows-service crate (native integration with stop/pause events)
+# - serde_yaml deprecated -> successor (in sync with adapterd, both crates are on it)
 
 [dev-dependencies]
 tempfile = "3"

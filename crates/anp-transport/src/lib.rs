@@ -4,7 +4,7 @@
 //! between `agent-connector` and an ANP substrate (DID/WNS, signatures,
 //! E2EE, `direct.send`, `anp.get_capabilities`, `anp.negotiate`).
 //!
-//! Per `docs/design/ф-0 (п-3)/anp-p0-execution-handoff.md` §5 this layer is
+//! Per §5 of `anp-p0-execution-handoff.md` (under docs/design) this layer is
 //! intentionally trait-only plus a fake transport for test fixtures. It does
 //! NOT couple to the upstream `anp` SDK yet: that adapter is added once a
 //! real interop peer exists and the transport implementation starts.

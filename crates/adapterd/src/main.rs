@@ -1,8 +1,8 @@
-//! `adapterd` — composition root и daemon lifecycle.
+//! `adapterd` — composition root and daemon lifecycle.
 //!
-//! Владеет config, storage, drivers, background retention-cleanup и запускает
-//! A2A HTTP router (a2a-server) + health/readiness. ACP stdio runtime
-//! поднимается отдельным процессом/профилем.
+//! Owns config, storage, drivers, background retention-cleanup and starts the
+//! A2A HTTP router (a2a-server) + health/readiness. The ACP stdio runtime
+//! runs as a separate process/profile.
 
 use std::{env, path::Path, sync::Arc, time::Duration};
 
@@ -50,9 +50,9 @@ async fn main() -> Result<(), StartupError> {
         .nth(1)
         .unwrap_or_else(|| "./adapter.yaml".into());
 
-    // Чтение .env ДО инициализации tracing: RUST_LOG сам может быть задан
-    // через .env файл (не только в launchd EnvironmentVariables) — если
-    // читать .env после init, try_from_default_env() уже прошёл.
+    // Read .env BEFORE tracing initialization: RUST_LOG itself may be set
+    // via the .env file (not only in launchd EnvironmentVariables) — if
+    // .env were read after init, try_from_default_env() has already run.
     load_env_files(&config_path);
 
     tracing_subscriber::fmt()
@@ -68,31 +68,31 @@ async fn main() -> Result<(), StartupError> {
     Ok(())
 }
 
-/// Определяет и читает `.env` файл для процесса. Два источника, в порядке
-/// приоритета:
+/// Determines and reads the `.env` file for the process. Two sources, in order
+/// of priority:
 ///
-/// 1. Явный `ADAPTERD_ENV_FILE` (путь от launchd на macOS — plist передаёт
-///    его через EnvironmentVariables, т.к. launchd не умеет EnvironmentFile=).
-/// 2. Файл `.env` рядом с конфигом (ручной запуск `./adapterd adapter.yaml`
-///    на Linux/Windows без systemd — там .env применяет systemd сам через
-///    EnvironmentFile=-..., а при ручном запуске этого не происходит).
+/// 1. Explicit `ADAPTERD_ENV_FILE` (path from launchd on macOS — the plist passes
+///    it via EnvironmentVariables, since launchd has no EnvironmentFile=).
+/// 2. `.env` file next to the config (manual run of `./adapterd adapter.yaml`
+///    on Linux/Windows without systemd — there systemd applies .env itself via
+///    EnvironmentFile=-..., which does not happen on a manual run).
 ///
-/// В обоих случаях читается простой `KEY=value` формат. Поддерживает:
-/// пустые строки, строки-комментарии начинающиеся с `#`, обрезку whitespace
-/// вокруг key/value. НЕ поддерживает (осознанно, не нужно для формата,
-/// который install_flow.rs генерирует): кавычки вокруг значений,
-/// export-префиксы, multiline значения, интерполяцию переменных.
+/// In both cases a simple `KEY=value` format is read. Supports: empty
+/// lines, comment lines starting with `#`, whitespace trimming around
+/// key/value. Does NOT support (deliberately, not needed for the format
+/// install_flow.rs generates): quotes around values, export prefixes,
+/// multiline values, variable interpolation.
 ///
-/// std::env::set_var НЕ переопределяет переменные, которые уже заданы в
-/// окружении процесса — .env файл заполняет только то, что ещё не задано,
-/// не имеет приоритета над явным окружением.
+/// std::env::set_var does NOT override variables already set in the process
+/// environment — the .env file fills only what is not yet set and never takes
+/// precedence over the explicit environment.
 fn load_env_files(config_path: &str) {
     if let Ok(explicit) = std::env::var("ADAPTERD_ENV_FILE") {
         load_env_file(&explicit);
         return;
     }
 
-    // Ручной запуск: .env рядом с конфигом, если существует.
+    // Manual run: .env next to the config, if it exists.
     let config = std::path::Path::new(config_path);
     if let Some(dir) = config.parent() {
         let candidate = dir.join(".env");
@@ -108,10 +108,10 @@ fn load_env_file(env_file_path: &str) {
     let contents = match std::fs::read_to_string(env_file_path) {
         Ok(contents) => contents,
         Err(e) => {
-            // tracing ещё не инициализирован в этой точке — используем
-            // eprintln! напрямую, не tracing::warn!. Это единственное
-            // место в main(), где это оправдано именно из-за порядка
-            // инициализации (см. комментарий выше про RUST_LOG timing).
+            // tracing is not initialized at this point yet — use
+            // eprintln! directly, not tracing::warn!. This is the only
+            // place in main() where it is justified precisely because of the
+            // initialization order (see the comment above about RUST_LOG timing).
             eprintln!("[adapterd] warning: {env_file_path} set but unreadable: {e}");
             return;
         }
@@ -129,8 +129,8 @@ fn load_env_file(env_file_path: &str) {
         let key = key.trim();
         let value = value.trim();
         if std::env::var(key).is_err() {
-            // Только если ещё не задано — явное окружение процесса всегда
-            // приоритетнее содержимого .env файла.
+            // Only if not already set — the explicit process environment always
+            // takes precedence over the .env file content.
             std::env::set_var(key, value);
         }
     }
@@ -161,10 +161,10 @@ impl Daemon {
                     ));
                 }
                 Err(error) => {
-                    // Graceful degradation: агент не поднялся (например MCP
-                    // discovery timeout) — логируем и продолжаем с остальными.
-                    // Весь процесс не падает из-за одного сломанного агента
-                    // (docs/driver-mcp-spec.md раздел 5 п.6).
+                    // Graceful degradation: an agent failed to start (e.g. MCP
+                    // discovery timeout) — log it and continue with the others.
+                    // The whole process does not crash over one broken agent
+                    // (docs/driver-mcp-spec.md section 5 item 6).
                     tracing::error!(
                         agent = %agent.id,
                         error = %error,
@@ -393,9 +393,9 @@ async fn build_driver(
                 };
                 Ok::<_, StartupError>(driver as Arc<dyn AgentDriver>)
             };
-            // discovery_timeout_seconds ограничивает весь connect + tools/list.
-            // Если discovery не уложился — агент не поднимается, остальные
-            // продолжают (graceful degradation, см. Daemon::build).
+            // discovery_timeout_seconds bounds the whole connect + tools/list.
+            // If discovery does not fit in time — the agent is not started, the
+            // others continue (graceful degradation, see Daemon::build).
             match tokio::time::timeout(Duration::from_secs(*discovery_timeout_seconds), connect)
                 .await
             {
@@ -549,7 +549,7 @@ fn ensure_parent_dir(path: &Path) -> Result<(), StartupError> {
     Ok(())
 }
 
-/// AuthState для Axum middleware, если bearer-аутентификация включена.
+/// AuthState for the Axum middleware, if bearer authentication is enabled.
 fn build_auth_state(
     auth: &AuthConfig,
 ) -> Result<Option<protocol_a2a_server::AuthState>, StartupError> {
@@ -624,8 +624,8 @@ mod env_file_tests {
 
     #[test]
     fn explicit_adapterd_env_file_wins_over_config_sibling() {
-        // Оба источника задают одну переменную с разными значениями —
-        // явный ADAPTERD_ENV_FILE должен иметь приоритет.
+        // Both sources set one variable with different values —
+        // the explicit ADAPTERD_ENV_FILE must take precedence.
         env::remove_var("TEST_ADAPTERD_ENV_VAR_4");
         let dir = tempfile::tempdir().unwrap();
         let config_dir = dir.path().to_str().unwrap();
@@ -651,8 +651,8 @@ mod env_file_tests {
 
     #[test]
     fn config_sibling_env_loaded_for_manual_run() {
-        // Ручной запуск ./adapterd path/to/adapter.yaml без ADAPTERD_ENV_FILE:
-        // .env рядом с конфигом должен подхватиться.
+        // Manual run ./adapterd path/to/adapter.yaml without ADAPTERD_ENV_FILE:
+        // the .env next to the config must be picked up.
         env::remove_var("TEST_ADAPTERD_ENV_VAR_5");
         env::remove_var("ADAPTERD_ENV_FILE");
         let dir = tempfile::tempdir().unwrap();
@@ -676,8 +676,8 @@ mod env_file_tests {
     #[test]
     fn no_op_when_neither_env_source_present() {
         env::remove_var("ADAPTERD_ENV_FILE");
-        // Пустой dir без .env и без явного файла — не должно паниковать
-        // или иметь побочные эффекты (обычный Linux/Windows путь).
+        // Empty dir with no .env and no explicit file — must not panic
+        // or have side effects (the common Linux/Windows path).
         let dir = tempfile::tempdir().unwrap();
         let config_path = dir.path().join("adapter.yaml");
         load_env_files(config_path.to_str().unwrap());

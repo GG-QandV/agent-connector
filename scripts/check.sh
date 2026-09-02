@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Полная проверка workspace: fmt + clippy + test.
-# Запуск: ./scripts/check.sh
+# Full workspace check: fmt + clippy + test.
+# Run: ./scripts/check.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

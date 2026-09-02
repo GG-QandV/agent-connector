@@ -1,19 +1,19 @@
 //! crates/driver-a2a-client/tests/e2e_live.rs
 //!
-//! Живой E2E (ТЗ §2.6 п.4, критерии приёмки #2): driver-a2a-client →
-//! шлюз ACP-A2A_gateway → hermes. Запускается вручную — требует поднятого
-//! шлюза с реальным агентом:
+//! Live E2E (spec §2.6 item 4, acceptance criteria #2): driver-a2a-client →
+//! ACP-A2A_gateway → hermes. Runs manually — requires a started
+//! gateway with a real agent:
 //!
 //!   gatewayd /tmp/gateway-e2e/config.yaml
 //!
-//! (конфиг: agents.hermes-main = [hermes, acp], токен t-e2e-001,
+//! (config: agents.hermes-main = [hermes, acp], token t-e2e-001,
 //! http_listen 127.0.0.1:8348).
 //!
-//! Запуск:
+//! Run:
 //!   cargo test -p driver-a2a-client --test e2e_live -- --ignored --nocapture
 //!
-//! E2E_SPEC_ENDPOINT / E2E_TOKEN переопределяют endpoint и токен (по
-//! умолчанию http://127.0.0.1:8348/agents/hermes-main/rpc и t-e2e-001).
+//! E2E_SPEC_ENDPOINT / E2E_TOKEN override endpoint and token (by
+//! default http://127.0.0.1:8348/agents/hermes-main/rpc and t-e2e-001).
 
 use driver_a2a_client::{A2aClientConfig, A2aClientDriver, A2aWireFormat};
 use std::time::Duration;
@@ -53,8 +53,8 @@ fn build_driver(wire_format: A2aWireFormat) -> A2aClientDriver {
     .expect("driver builds")
 }
 
-/// Живой E2E по spec-wire: message/send доходит до hermes и возвращает
-/// Completed с текстом. Требует поднятого шлюза (см. шапку модуля).
+/// Live E2E over spec-wire: message/send reaches hermes and returns
+/// Completed with text. Requires a started gateway (see the module header).
 #[tokio::test]
 #[ignore]
 async fn e2e_spec_wire_invoke_to_hermes_returns_completed() {
@@ -81,17 +81,17 @@ async fn e2e_spec_wire_invoke_to_hermes_returns_completed() {
     println!("E2E spec OK: task={} text={text:?}", task.id);
 }
 
-/// Живой E2E по auto-wire: зонд (GetTask/tasks-get) определяет spec на
-/// реальном шлюзе, затем invoke работает тем же путём. Параллельно
-/// проверяет, что Agent Card (детект сейчас None) не мешает резолюции.
+/// Live E2E over auto-wire: the probe (GetTask/tasks-get) resolves spec on
+/// a real gateway, then invoke works the same way. It also
+/// checks that the Agent Card (detection is currently None) does not block resolution.
 #[tokio::test]
 #[ignore]
 async fn e2e_auto_wire_probe_resolves_spec_and_invoke_completes() {
     let driver = build_driver(A2aWireFormat::Auto);
 
-    // get_task на несуществующий id: если зонд выбрал spec, шлюз ответит
-    // "task not found" (метод распознан) — это и есть доказательство
-    // корректного диалекта без создания задач.
+    // get_task on a nonexistent id: if the probe picked spec, the gateway answers
+    // "task not found" (method recognized) — that is the proof
+    // of the correct dialect without creating tasks.
     let probe_result = driver.get_task("e2e-nonexistent-uuid").await;
     assert!(
         probe_result.is_err(),
@@ -118,9 +118,9 @@ async fn e2e_auto_wire_probe_resolves_spec_and_invoke_completes() {
     println!("E2E auto OK: task={} text={text:?}", task.id);
 }
 
-/// Живой E2E по SDK-wire: SendMessage -> наш adapterd (SDK-сервер) ->
-/// A2aClient-агент (spec) -> шлюз -> hermes. Требует поднятых adapterd
-/// (127.0.0.1:8349, агент hermes-sdk-e2e = a2a-client spec на шлюз) и шлюза.
+/// Live E2E over SDK-wire: SendMessage -> our adapterd (SDK server) ->
+/// A2aClient agent (spec) -> gateway -> hermes. Requires a started adapterd
+/// (127.0.0.1:8349, agent hermes-sdk-e2e = a2a-client spec pointed at the gateway) and gateway.
 #[tokio::test]
 #[ignore]
 async fn e2e_sdk_wire_invoke_to_adapterd_returns_completed() {
@@ -150,9 +150,9 @@ async fn e2e_sdk_wire_invoke_to_adapterd_returns_completed() {
     println!("E2E sdk OK: task={} text={text:?}", task.id);
 }
 
-/// Вспомогательный smoke: card недоступен/нет protocolVersion — драйвер всё
-/// равно стартует и резолвит через зонд. Дублирует e2e_auto, но без токена
-/// заведомо получает содержательную ошибку, а не зависание.
+/// Helper smoke: card unavailable / no protocolVersion — the driver still
+/// starts and resolves via the probe. Duplicates e2e_auto, but without a token
+/// it is guaranteed to get a meaningful error rather than a hang.
 #[tokio::test]
 #[ignore]
 async fn e2e_smoke_health_check_has_bounded_timeout() {

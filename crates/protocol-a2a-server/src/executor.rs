@@ -1,16 +1,16 @@
-//! `AdapterAgentExecutor` — bridge между `a2a-server::AgentExecutor`
-//! и нашим `AdapterCore`.
+//! `AdapterAgentExecutor` — bridge between `a2a-server::AgentExecutor`
+//! and our `AdapterCore`.
 //!
-//! `a2a-server::DefaultRequestHandler` вызывает `execute(ctx)` и сам публикует
-//! результат в bounded broadcast (capacity 32) для SSE. Disconnect клиента не
-//! отменяет task: `DefaultRequestHandler` исполняет executor в отдельной
-//! `tokio::spawn` (`drive_execution`), поэтому дроп SSE-response не отменяет
-//! выполнение.
+//! `a2a-server::DefaultRequestHandler` calls `execute(ctx)` and publishes the
+//! result itself into a bounded broadcast (capacity 32) for SSE. A client
+//! disconnect does not cancel the task: `DefaultRequestHandler` runs the
+//! executor in a separate `tokio::spawn` (`drive_execution`), so dropping the
+//! SSE-response does not cancel execution.
 //!
-//! Здесь мы создаём задачу в AdapterCore (task_id = A2A task_id,
-//! idempotency_key = A2A task_id) и стримим события Core → `StreamResponse`.
-//! Создание задачи (все проверки лимитов/existence) происходит до первого
-//! события потока.
+//! Here we create the task in AdapterCore (task_id = A2A task_id,
+//! idempotency_key = A2A task_id) and stream Core events → `StreamResponse`.
+//! Task creation (all limits/existence checks) happens before the first
+//! stream event.
 
 use a2a::*;
 use a2a_server::{AgentExecutor, ExecutorContext};
@@ -23,14 +23,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
-/// Executor, прокидывающий A2A вызовы в AdapterCore.
+/// Executor that pipes A2A calls into AdapterCore.
 pub struct AdapterAgentExecutor {
     core: Arc<AdapterCore>,
-    /// Fallback-caller, используемый когда auth не сконфигурирована или
-    /// запрос не прошёл через bearer-аутентификацию (dev/local profile).
+    /// Fallback caller used when auth is not configured or the request
+    /// did not go through bearer authentication (dev/local profile).
     caller: Caller,
-    /// Необязательная bearer-policy: если задана, caller резолвится из
-    /// `Authorization` header каждого запроса, а не из статического `caller`.
+    /// Optional bearer policy: when set, the caller is resolved from the
+    /// `Authorization` header of each request, not from the static `caller`.
     auth: Option<Arc<BearerTokenPolicy>>,
 }
 
@@ -46,8 +46,8 @@ impl AdapterAgentExecutor {
         }
     }
 
-    /// Как `new()`, но с bearer-token auth: caller identity извлекается из
-    /// `Authorization` header запроса через `BearerTokenPolicy`.
+    /// Like `new()`, but with bearer-token auth: caller identity is extracted
+    /// from the request `Authorization` header via `BearerTokenPolicy`.
     pub fn with_auth(
         core: Arc<AdapterCore>,
         caller_id: impl Into<String>,
@@ -63,10 +63,10 @@ impl AdapterAgentExecutor {
         }
     }
 
-    /// Резолвит caller для конкретного запроса. Если auth сконфигурирована —
-    /// из `Authorization` header (через `ctx.service_params`, куда
-    /// `a2a-server` кладёт все HTTP headers). Невалидный/отсутствующий токен
-    /// — 401-подобная ошибка. Без auth — fallback на статического caller'а.
+    /// Resolves the caller for a specific request. When auth is configured —
+    /// from the `Authorization` header (via `ctx.service_params`, where
+    /// `a2a-server` puts all HTTP headers). Invalid/missing token
+    /// yields a 401-like error. Without auth — fall back to the static caller.
     fn resolve_caller(&self, ctx: &ExecutorContext) -> Result<Caller, A2AError> {
         let Some(policy) = &self.auth else {
             return Ok(self.caller.clone());
@@ -136,8 +136,8 @@ impl AgentExecutor for AdapterAgentExecutor {
         &self,
         ctx: ExecutorContext,
     ) -> BoxStream<'static, Result<StreamResponse, A2AError>> {
-        // Состояние потока: сначала инициализация (создание задачи + подписка),
-        // затем история из subscription.history, затем live broadcast.
+        // Stream state: first initialization (task creation + subscription),
+        // then history from subscription.history, then live broadcast.
         enum State {
             Init,
             Ready(adapter_core::TaskSubscription),
@@ -156,7 +156,7 @@ impl AgentExecutor for AdapterAgentExecutor {
                     },
                     other => other,
                 };
-                // Отдать следующий элемент: сначала history, потом live.
+                // Yield the next item: history first, then live.
                 match &mut state {
                     State::Ready(sub) => {
                         if !sub.history.is_empty() {
@@ -169,8 +169,8 @@ impl AgentExecutor for AdapterAgentExecutor {
                         loop {
                             match sub.receiver.recv().await {
                                 Ok(event) => {
-                                    // Дубликат: событие уже отдано в history
-                                    // (попалло и в broadcast, и в store до чтения history).
+                                    // Duplicate: the event was already yielded from history
+                                    // (it landed in both broadcast and store before history was read).
                                     if sub
                                         .history_end_seq
                                         .is_some_and(|end| event.seq <= end)
@@ -197,12 +197,12 @@ impl AgentExecutor for AdapterAgentExecutor {
                                     ));
                                 }
                                 Err(broadcast::error::RecvError::Lagged(_)) => {
-                                    // gap: клиент должен сделать resume из store.
-                                    // Специфичного A2A-кода для «stream lagged» нет
-                                    // (см. a2a/src/errors.rs, codes): используем
-                                    // INTERNAL_ERROR + TypedDetail с reason, чтобы
-                                    // клиент мог распознать resume-сигнал программно,
-                                    // а не по тексту message.
+                                    // gap: the client must resume from the store.
+                                    // There is no specific A2A code for "stream lagged"
+                                    // (see a2a/src/errors.rs, codes): use
+                                    // INTERNAL_ERROR + TypedDetail with reason so the
+                                    // client can recognize the resume signal programmatically,
+                                    // not by the message text.
                                     let detail = a2a::errordetails::TypedDetail::from_struct(
                                         HashMap::from([(
                                             "reason".to_string(),
@@ -291,7 +291,7 @@ fn a2a_message_to_parts(message: Option<&Message>) -> Result<Vec<AdapterPart>, A
         .collect()
 }
 
-/// Преобразовать CoreEvent в A2A StreamResponse.
+/// Convert a CoreEvent into an A2A StreamResponse.
 fn event_to_stream_response(event: &adapter_core::CoreEvent) -> StreamResponse {
     let task_id = event.task_id.to_string();
     let context_id = event.task_id.to_string();
@@ -352,9 +352,9 @@ fn event_to_stream_response(event: &adapter_core::CoreEvent) -> StreamResponse {
                 vec![Part::text(error.message.clone())],
             )),
         ),
-        // CancelRequested — запрошена отмена, задача может ещё завершить
-        // полезную работу; это НЕ терминальное состояние (в отличие от
-        // Cancelled). A2A-терминальность stream даёт только Cancelled.
+        // CancelRequested — cancellation has been requested, the task may still
+        // finish useful work; this is NOT a terminal state (unlike
+        // Cancelled). A2A stream terminality is given only by Cancelled.
         adapter_model::CoreEventKind::CancelRequested { .. } => status_update(
             task_id,
             context_id,
@@ -483,8 +483,8 @@ fn map_task_state(state: adapter_model::TaskState) -> TaskState {
     match state {
         S::Created | S::Accepted | S::Running => TaskState::Working,
         S::WaitingForInput => TaskState::InputRequired,
-        // CancelRequested — отмена запрошена, но не завершена (не терминально);
-        // терминальным для A2A является только Cancelled.
+        // CancelRequested — cancellation requested but not completed (not terminal);
+        // only Cancelled is terminal for A2A.
         S::CancelRequested => TaskState::Working,
         S::Cancelled => TaskState::Canceled,
         S::Completed => TaskState::Completed,

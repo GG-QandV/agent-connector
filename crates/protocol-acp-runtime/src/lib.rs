@@ -1,24 +1,24 @@
 //! `protocol-acp-runtime` — ACP stdio JSON-RPC 2.0 runtime.
 //!
 //! ACP (agentclientprotocol.com, protocol v1) — JSON-RPC 2.0 over stdio,
-//! newline-delimited, без embedded newline в одной строке; stdout зарезервирован
-//! только под protocol messages.
+//! newline-delimited, no embedded newline in a single line; stdout is reserved
+//! for protocol messages only.
 //!
-//! Подтверждённого готового Rust SDK ACP в workspace нет (a2a-rs — это A2A,
-//! другой протокол). Реализуем типизированный JSON-RPC 2.0 loop самостоятельно
-//! по официальной спецификации ACP, используя `protocol-acp-mapper` для
-//! перевода в команды `AdapterCore`. Ошибки: parse error / invalid request
-//! (JSON-RPC envelope), метод-специфичные — через mapper.
+//! There is no confirmed ready-made ACP Rust SDK in the workspace (a2a-rs is
+//! A2A, a different protocol). We implement a typed JSON-RPC 2.0 loop ourselves
+//! per the official ACP specification, using `protocol-acp-mapper` to
+//! translate into `AdapterCore` commands. Errors: parse error / invalid request
+//! (JSON-RPC envelope); method-specific ones — through the mapper.
 //!
-//! Свойства (Блок 2):
-//! - построчный read loop; каждая строка — один JSON-RPC message;
-//! - malformed JSON → parse error как protocol message, loop продолжает;
-//! - invalid envelope → invalid-request error (с тем же id, если извлечён);
-//! - notification (без id) → никогда не пишем в stdout;
-//! - max line size из конфига; превышение → explicit error до mapper/core;
-//! - stdout — только валидные JSON-RPC строки + newline, flush после записи;
-//! - все логи/диагностика — в stderr через tracing;
-//! - draining на cancel-token; EOF → чистый выход без panic.
+//! Properties (Block 2):
+//! - line-by-line read loop; each line is one JSON-RPC message;
+//! - malformed JSON → parse error as a protocol message, the loop continues;
+//! - invalid envelope → invalid-request error (with the same id, if extracted);
+//! - notification (no id) → never write to stdout;
+//! - max line size from config; exceeding it → explicit error before mapper/core;
+//! - stdout — valid JSON-RPC lines + newline only, flush after writing;
+//! - all logs/diagnostics — to stderr via tracing;
+//! - draining on a cancel-token; EOF → clean exit without panic.
 
 pub mod codec;
 pub mod runtime;

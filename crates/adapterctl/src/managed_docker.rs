@@ -1,11 +1,11 @@
-//! crates/adapterctl/src/managed_docker.rs — managed Docker Postgres lifecycle
-//! через bollard. Слияние черновиков:
+//! crates/adapterctl/src/managed_docker.rs — managed Docker Postgres life cycle
+//! via bollard. Merge of drafts:
 //!   - adapterctl_managed_docker_windows.rs (ensure_running/plan/remove)
 //!   - adapterctl_preflight_check.rs (preflight_check + connect_internal)
-//!   - adapterctl_graceful_cancel.rs часть 2 (docker pull cancellable)
+//!   - adapterctl_graceful_cancel.rs part 2 (docker pull cancellable)
 //!
-//! Контракт с adapterd: StorageConfig::Postgres { dsn_env } — installer
-//! пишет DSN только в .env, в adapter.yaml — имя переменной.
+//! Contract with adapterd: StorageConfig::Postgres { dsn_env } — the installer
+//! writes the DSN only to .env; adapter.yaml holds just the variable name.
 
 use bollard::container::{
     Config as ContainerConfig, CreateContainerOptions, StartContainerOptions,
@@ -24,8 +24,8 @@ const POSTGRES_IMAGE_TAG: &str = "postgres:16.4-alpine";
 const CONTAINER_NAME: &str = "agent-connector-pg";
 const VOLUME_NAME: &str = "agent-connector-pg-data";
 const NETWORK_NAME: &str = "agent-connector-internal";
-/// Label на всех ресурсах, созданных этим installer'ом — для безопасной
-/// идентификации "наших" ресурсов при uninstall/upgrade.
+/// Label on all resources created by this installer — for safe
+/// identification of "our" resources during uninstall/upgrade.
 const OWNERSHIP_LABEL_KEY: &str = "io.agent-connector.managed";
 const OWNERSHIP_LABEL_VALUE: &str = "true";
 const OWNERSHIP_LABEL: (&str, &str) = (OWNERSHIP_LABEL_KEY, OWNERSHIP_LABEL_VALUE);
@@ -68,8 +68,8 @@ pub enum PreflightError {
     Connect(String),
 }
 
-/// Единственная публичная точка входа для "можно ли использовать
-/// managed-docker-postgres на этой машине прямо сейчас". Композирует
+/// The single public entry point for "can managed-docker-postgres be used
+/// on this machine right now". Composes
 /// connect + ping + assert_linux_containers_mode.
 pub async fn preflight_check() -> Result<(), PreflightError> {
     let docker = connect_internal()?;
@@ -93,8 +93,8 @@ pub async fn preflight_check() -> Result<(), PreflightError> {
     Ok(())
 }
 
-/// Внутренний connect(), переиспользуемый и preflight_check(), и
-/// ensure_running() — единственное место, где решается, как подключаться.
+/// Internal connect(), reused by both preflight_check() and
+/// ensure_running() — the single place that decides how to connect.
 fn connect_internal() -> Result<Docker, PreflightError> {
     #[cfg(target_os = "windows")]
     {
@@ -120,7 +120,7 @@ pub async fn ping(docker: &Docker) -> Result<(), DockerError> {
         .map_err(|_| DockerError::NotReachable)
 }
 
-/// Формирует план (DSN, имена ресурсов, порт) без обращения к Docker.
+/// Builds the plan (DSN, resource names, port) without touching Docker.
 pub fn plan(
     confirm_docker: bool,
     network_only: bool,
@@ -151,8 +151,8 @@ pub fn plan(
     })
 }
 
-/// Создаёт (если не существует) network/volume/container с проверкой
-/// ownership label на каждом шаге.
+/// Creates network/volume/container (if missing), checking the
+/// ownership label at every step.
 pub async fn ensure_running(plan: &ManagedPostgresPlan) -> Result<(), DockerError> {
     preflight_check()
         .await
@@ -256,7 +256,7 @@ async fn ensure_container(docker: &Docker, plan: &ManagedPostgresPlan) -> Result
             }
             return Ok(());
         }
-        Err(_) => { /* не существует — создаём ниже */ }
+        Err(_) => { /* does not exist yet — created below */ }
     }
 
     pull_image_if_missing(docker).await?;
@@ -272,7 +272,7 @@ async fn ensure_container(docker: &Docker, plan: &ManagedPostgresPlan) -> Result
         map.insert(
             "5432/tcp".to_string(),
             Some(vec![PortBinding {
-                host_ip: Some("127.0.0.1".to_string()), // правило #3: bind localhost, не 0.0.0.0
+                host_ip: Some("127.0.0.1".to_string()), // rule #3: bind localhost, not 0.0.0.0
                 host_port: Some(port.to_string()),
             }]),
         );
@@ -364,8 +364,8 @@ async fn pull_image_inner(docker: &Docker) -> Result<(), DockerError> {
     Ok(())
 }
 
-/// Ждёт, пока Postgres реально принимает соединения — через docker exec
-/// pg_isready внутри контейнера, не через TCP (работает и при network-only).
+/// Waits until Postgres actually accepts connections — via docker exec
+/// pg_isready inside the container, not over TCP (works with network-only too).
 async fn wait_for_ready(docker: &Docker) -> Result<(), DockerError> {
     use bollard::exec::{CreateExecOptions, StartExecResults};
 
@@ -401,7 +401,7 @@ async fn wait_for_ready(docker: &Docker) -> Result<(), DockerError> {
     ))
 }
 
-/// Обратная операция для uninstall --purge-data / upgrade-postgres.
+/// Reverse operation for uninstall --purge-data / upgrade-postgres.
 pub async fn remove_all_resources(remove_volume: bool) -> Result<(), DockerError> {
     let docker = connect_internal().map_err(|e| DockerError::Connect(e.to_string()))?;
 

@@ -1,12 +1,12 @@
-//! `AdapterCardProducer` — реализация `a2a-server::AgentCardProducer`,
-//! строящая Agent Card из агент-регистрации и конфигурации.
+//! `AdapterCardProducer` — implementation of `a2a-server::AgentCardProducer`,
+//! building the agent card from the agent registry and configuration.
 
 use a2a::*;
 use a2a_server::AgentCardProducer;
 use adapter_core::AgentRegistry;
 use std::sync::Arc;
 
-/// Настройки для публичной карточки шлюза.
+/// Settings for the public gateway agent card.
 #[derive(Clone, Debug)]
 pub struct AdapterCardConfig {
     pub name: String,

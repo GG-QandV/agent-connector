@@ -1,10 +1,10 @@
-//! crates/driver-acp-client/src/lib.rs — ИСПРАВЛЕННАЯ версия, три фикса:
-//!   1. Cargo.toml: tokio features дополнены process/io-util/io-std (см.
-//!      diff Cargo.toml ниже отдельным блоком в конце файла).
-//!   2. Убрана лишняя '}' — весь файл теперь один непрерывный module scope,
-//!      impl AgentDriver и все свободные функции видны друг другу.
-//!   3. acp_block_to_part принимает &Value (не Value), вызывается через
-//!      .iter() без .cloned() — меньше аллокаций, тип совпадает с filter_map.
+//! crates/driver-acp-client/src/lib.rs — FIXED version, three fixes:
+//!   1. Cargo.toml: tokio features extended with process/io-util/io-std (see
+//!      the Cargo.toml diff below as a separate block at the end of the file).
+//!   2. Removed the stray '}' — the whole file is now one continuous module scope,
+//!      impl AgentDriver and all free functions are visible to each other.
+//!   3. acp_block_to_part takes &Value (not Value), called via
+//!      .iter() without .cloned() — fewer allocations, type matches filter_map.
 
 use adapter_core::{AgentDriver, CoreError, DriverCapabilities, DriverEvent};
 use adapter_model::{InputRequest, InvokeRequest, Part, PublicError, TaskId};
@@ -43,7 +43,7 @@ type PendingRequests = Arc<DashMap<u64, oneshot::Sender<Value>>>;
 struct ActiveAcpTask {
     event_tx: mpsc::Sender<DriverEvent>,
     #[allow(dead_code)]
-    // зарезервировано для будущего использования session_id в provide_input/cancel-разграничении по сессии
+    // reserved for future use of session_id in provide_input/cancel per-session scoping
     session_id: Option<String>,
 }
 
@@ -137,18 +137,18 @@ impl AcpClientDriver {
             })
             .collect()
     }
-} // <-- ЕДИНСТВЕННАЯ закрывающая скобка impl AcpClientDriver, ничего не дублируется
+} // <-- the ONLY closing brace of impl AcpClientDriver, nothing is duplicated
 
 impl Drop for AcpClientDriver {
     fn drop(&mut self) {
         self.reader_task.abort();
     }
-} // <-- ЕДИНСТВЕННАЯ закрывающая скобка impl Drop — раньше здесь была лишняя '}', убрана
+} // <-- the ONLY closing brace of impl Drop — there used to be a stray '}' here, removed
 
 // ============================================================
-// Свободные функции — ФИКС 2: раньше преждевременный '}' выше закрывал
-// модуль, из-за чего всё это оказывалось невидимым для impl AgentDriver
-// ниже. Теперь все они в одном module scope с impl AgentDriver.
+// Free functions — FIX 2: previously the premature '}' above closed the
+// module, which made all of this invisible to the impl AgentDriver
+// below. Now they all live in one module scope with impl AgentDriver.
 // ============================================================
 
 fn spawn_reader_loop(
@@ -203,15 +203,15 @@ fn spawn_reader_loop(
     })
 }
 
-/// ФИКС 3: сигнатура `&Value -> Option<Part>`, вызывается через `.iter()`
-/// без `.cloned()` в filter_map — типы совпадают, без лишних аллокаций.
+/// FIX 3: signature `&Value -> Option<Part>`, called via `.iter()`
+/// without `.cloned()` in filter_map — types match, no extra allocations.
 ///
-/// БЫЛО (баг): `.filter_map(acp_block_to_part)` где acp_block_to_part был
-/// `fn(&Value)`, но итератор давал owned `Value` из `.cloned()` перед этим —
-/// типы не совпадали (fn(&Value) не реализует FnMut(Value)).
+/// BEFORE (bug): `.filter_map(acp_block_to_part)` where acp_block_to_part was
+/// `fn(&Value)`, but the iterator yielded owned `Value` from a preceding `.cloned()` —
+/// types did not match (fn(&Value) does not implement FnMut(Value)).
 ///
-/// СТАЛО: итерируем `&Value` напрямую (`events.iter()`, не
-/// `events.iter().cloned()`), acp_block_to_part принимает `&Value`.
+/// AFTER: we iterate `&Value` directly (`events.iter()`, not
+/// `events.iter().cloned()`), acp_block_to_part takes `&Value`.
 fn acp_block_to_part(block: &Value) -> Option<Part> {
     let kind = block.get("kind")?.as_str()?;
     match kind {
@@ -235,9 +235,9 @@ fn acp_block_to_part(block: &Value) -> Option<Part> {
     }
 }
 
-/// Извлекает output parts из события Completed session/update ответа —
-/// использует acp_block_to_part через .iter(), не .into_iter().cloned(),
-/// это то место, где раньше был баг #3.
+/// Extracts output parts from the Completed session/update response event —
+/// uses acp_block_to_part via .iter(), not .into_iter().cloned(),
+/// this is the place where bug #3 used to be.
 fn extract_output_parts(event: &Value) -> Vec<Part> {
     event
         .get("output")
@@ -382,8 +382,8 @@ impl AgentDriver for AcpClientDriver {
                                 .to_string(),
                             schema: None,
                         })),
-                        // ФИКС 3 применён здесь: extract_output_parts использует
-                        // acp_block_to_part(&Value) через .iter(), не .cloned().
+                        // FIX 3 applied here: extract_output_parts uses
+                        // acp_block_to_part(&Value) via .iter(), not .cloned().
                         "Completed" => Some(DriverEvent::Completed(extract_output_parts(event))),
                         "Failed" => Some(DriverEvent::Failed(PublicError {
                             code: "acp_task_failed".into(),
@@ -479,11 +479,11 @@ mod tests {
 
     #[test]
     fn extract_output_parts_uses_filter_map_without_type_mismatch() {
-        // Регрессионный тест ИМЕННО на фикс #3: если сигнатура снова
-        // разойдётся (например, кто-то поменяет acp_block_to_part на
-        // принимающий owned Value), этот тест не скомпилируется — что и
-        // требуется, filter_map(acp_block_to_part) должно типизироваться
-        // само по себе без явного closure-обёртки.
+        // Regression test EXACTLY for fix #3: if the signature diverges again
+        // (e.g. someone changes acp_block_to_part to take an
+        // owned Value), this test will not compile — which is exactly
+        // what is required: filter_map(acp_block_to_part) must type-check
+        // on its own without an explicit closure wrapper.
         let event = json!({
             "output": [
                 { "kind": "text", "text": "result" },
@@ -501,21 +501,21 @@ mod tests {
 }
 
 // ============================================================
-// ФИКС 1 — Cargo.toml diff (crates/driver-acp-client/Cargo.toml)
+// FIX 1 — Cargo.toml diff (crates/driver-acp-client/Cargo.toml)
 // ============================================================
 //
-// БЫЛО (не хватало features, отсюда unresolved imports):
+// BEFORE (features were missing, hence unresolved imports):
 //   tokio = { workspace = true }
 //
-// СТАЛО:
+// AFTER:
 //   [dependencies]
 //   tokio = { workspace = true, features = ["process", "io-util", "io-std"] }
 //
-// Пояснение: workspace-level tokio.workspace даёт [macros, rt-multi-thread,
-// sync, time] по умолчанию (то, что нужно большинству крейтов). process
-// (для tokio::process::Command/Child), io-util (AsyncReadExt/AsyncWriteExt,
-// write_all/flush) и io-std (BufReader работающий с std-совместимыми
-// потоками/lines()) — специфичны для этого крейта, который единственный
-// в workspace spawns child-процессы и парсит их stdio построчно. Cargo
-// объединяет workspace-inherited features с локально добавленными, не
-// требует повторения уже унаследованных.
+// Explanation: workspace-level tokio.workspace gives [macros, rt-multi-thread,
+// sync, time] by default (what most crates need). process
+// (for tokio::process::Command/Child), io-util (AsyncReadExt/AsyncWriteExt,
+// write_all/flush) and io-std (BufReader working with std-compatible
+// streams/lines()) — are specific to this crate, the only one
+// in the workspace that spawns child processes and parses their stdio line by line. Cargo
+// merges workspace-inherited features with locally added ones, it does not
+// require repeating the already-inherited ones.

@@ -1,10 +1,10 @@
 //! crates/driver-a2a-client/src/wire/spec.rs
 //!
-//! Семантический A2A JSON-RPC шлюза ACP-A2A_gateway: методы message/send,
-//! tasks/get, tasks/cancel; плоский Task (без обёртки {task:...});
-//! lowercase role/state; part помечен полем "kind".
-//! Источник: shliuz-opisanie-a2a-2.md §2 (подтверждено живыми запросами
-//! 2026-08-17) — states: submitted|working|input_required|auth_required|
+//! Semantic A2A JSON-RPC of the ACP-A2A_gateway: methods message/send,
+//! tasks/get, tasks/cancel; flat Task (no {task:...} wrapper);
+//! lowercase role/state; part is tagged by the "kind" field.
+//! Source: shliuz-opisanie-a2a-2.md §2 (confirmed by live requests
+//! on 2026-08-17) — states: submitted|working|input_required|auth_required|
 //! completed|failed|canceled|rejected.
 
 use super::{A2aOperation, A2aWire, NormalizedPart, NormalizedState, NormalizedTask};
@@ -25,10 +25,10 @@ fn part_to_spec(p: &NormalizedPart) -> Value {
     }
 }
 
-/// Строго проверяет тег `kind`. Не подглядывает в наличие "text" как
-/// fallback — иначе file/data-часть с случайным полем "text" в metadata
-/// была бы неверно классифицирована как текстовая (см. аудит: гап,
-/// найденный в первой версии этого модуля).
+/// Strictly checks the `kind` tag. Does not peek at the presence of "text" as
+/// a fallback — otherwise a file/data part with an incidental "text" field in metadata
+/// would be misclassified as textual (see audit: a gap
+/// found in the first version of this module).
 fn spec_part_to_normalized(p: &Value) -> Option<NormalizedPart> {
     match p.get("kind").and_then(Value::as_str) {
         Some("text") => p
@@ -88,8 +88,8 @@ impl A2aWire for A2aSpecWire {
     }
 
     fn parse_task(&self, result: &Value) -> Result<NormalizedTask, A2aClientError> {
-        // Шлюз всегда отдаёт плоский Task — обёртки {task:...} здесь нет
-        // ни для одной из трёх операций (message/send, tasks/get, tasks/cancel).
+        // The gateway always returns a flat Task — there is no {task:...} wrapper
+        // for any of the three operations (message/send, tasks/get, tasks/cancel).
         let id = result
             .get("id")
             .and_then(Value::as_str)

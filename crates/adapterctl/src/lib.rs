@@ -1,8 +1,8 @@
-//! `adapterctl` — installer/CLI для agent-connector.
+//! `adapterctl` — installer/CLI for agent-connector.
 //!
-//! Бинарь `main.rs` — точка входа CLI. Этот `lib.rs` существует, чтобы
-//! integration-тесты (tests/) могли импортировать модули (`managed_docker`,
-//! `install_flow`, ...) без запуска CLI.
+//! The `main.rs` binary is the CLI entry point. This `lib.rs` exists so that
+//! integration tests (tests/) can import the modules (`managed_docker`,
+//! `install_flow`, ...) without running the CLI.
 
 pub mod cancel;
 pub mod config_template;

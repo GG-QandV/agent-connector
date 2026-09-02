@@ -1,18 +1,18 @@
-//! SSE-декодинг ответов ACP-A2A_gateway.
+//! SSE decoding of ACP-A2A_gateway responses.
 //!
-//! Шлюз отвечает на message/send потоком text/event-stream:
+//! The gateway answers message/send with a text/event-stream:
 //! ```text
 //! data: {"kind":"task-status-update","task_id":"t-1","status":{"state":"working",
-//!        "message":{"role":"agent","parts":[{"kind":"text","text":"Привет"}]}},"final":false}
+//!        "message":{"role":"agent","parts":[{"kind":"text","text":"Hello"}]}},"final":false}
 //! id: 1
 //! ```
-//! Финальное событие несёт `"final":true` и терминальный state
-//! (completed|failed|canceled|rejected). Этот модуль собирает поток обратно
-//! в плоский Task-JSON того вида, который ожидает `A2aWire::parse_task`.
+//! The final event carries `"final":true` and a terminal state
+//! (completed|failed|canceled|rejected). This module reassembles the stream back
+//! into the flat Task-JSON shape that `A2aWire::parse_task` expects.
 
 use serde_json::{json, Map, Value};
 
-/// true, если тело похоже на SSE-поток (или content-type указывает на него).
+/// true if the body looks like an SSE stream (or the content-type indicates one).
 pub fn looks_like_sse(content_type: &str, body: &str) -> bool {
     content_type.contains("text/event-stream") || body.trim_start().starts_with("data:")
 }
@@ -36,10 +36,10 @@ fn data_payloads(body: &str) -> Vec<Value> {
     out
 }
 
-/// Собирает из SSE-потока плоский Task (spec-wire формат).
-/// Возвращает None, если в потоке нет ни одного task-события.
+/// Assembles a flat Task from the SSE stream (spec-wire format).
+/// Returns None if the stream has no task event at all.
 pub fn sse_to_task_result(body: &str) -> Option<Value> {
-    // Плоский JSON-ответ (не стриминг) — валидируем и возвращаем как есть.
+    // Flat JSON response (not streaming) — validate it and return as is.
     if !body.trim_start().starts_with("data:") {
         return serde_json::from_str::<Value>(body.trim()).ok();
     }
@@ -55,14 +55,14 @@ pub fn sse_to_task_result(body: &str) -> Option<Value> {
     let mut saw_task_event = false;
 
     for ev in &events {
-        // JSON-RPC-обёртка {result:{...}} — берём внутренности как есть.
+        // JSON-RPC wrapper {result:{...}} — take the innards as is.
         let inner = match ev.get("result") {
             Some(r) => r.clone(),
             None => ev.clone(),
         };
 
         if inner.get("id").is_some() && inner.get("status").is_some() {
-            // Уже готовый плоский Task (нестриминговый ответ шлюза).
+            // Already a ready flat Task (non-streaming gateway response).
             return Some(inner);
         }
 
@@ -81,14 +81,11 @@ pub fn sse_to_task_result(body: &str) -> Option<Value> {
 
         if let Some(status) = inner.get("status") {
             if let Some(st) = status.get("state").and_then(Value::as_str) {
-                // Последний нефинальный state может быть working; финальный
-                // перезапишет его ниже.
+                // The last non-final state may be working; the final one
+                // overwrites it below.
                 state = Some(st.to_string());
             }
-            if let Some(parts) = status
-                .pointer("/message/parts")
-                .and_then(Value::as_array)
-            {
+            if let Some(parts) = status.pointer("/message/parts").and_then(Value::as_array) {
                 for p in parts {
                     if let Some(t) = p.get("text").and_then(Value::as_str) {
                         if !t.is_empty() {

@@ -1,10 +1,10 @@
-//! crates/adapterctl/tests/managed_docker_integration.rs — интеграционные
-//! тесты против реального Docker daemon. Адаптировано из
-//! adapterctl_integration_test_fixed.rs: убран testcontainers (конфликт
-//! версий bollard-stubs), тест использует preflight_check() как единственный
-//! источник истины для "Docker готов?".
+//! crates/adapterctl/tests/managed_docker_integration.rs — integration
+//! tests against a real Docker daemon. Adapted from
+//! adapterctl_integration_test_fixed.rs: testcontainers removed (version
+//! conflict of bollard-stubs), the test uses preflight_check() as the single
+//! source of truth for "is Docker ready?".
 //!
-//! Запуск: `cargo test -p adapterctl -- --ignored` (требует Docker daemon,
+//! Run: `cargo test -p adapterctl -- --ignored` (requires a Docker daemon,
 //! Linux containers mode).
 
 use adapterctl::managed_docker;
@@ -38,8 +38,8 @@ async fn managed_docker_rejects_foreign_resource_with_same_name() {
         .await
         .expect("Docker preflight failed");
 
-    // Создаём "чужой" контейнер напрямую через bollard, БЕЗ ownership label,
-    // имитируя ресурс, существовавший до установки agent-connector.
+    // Create a "foreign" container directly via bollard, WITHOUT an ownership label,
+    // imitating a resource that existed before the agent-connector install.
     let docker = bollard::Docker::connect_with_local_defaults()
         .expect("raw bollard connect for test setup must succeed");
 
@@ -49,7 +49,7 @@ async fn managed_docker_rejects_foreign_resource_with_same_name() {
         env: Some(vec![
             "POSTGRES_PASSWORD=irrelevant-for-this-test".to_string()
         ]),
-        // Явно НЕ ставим labels с ownership label — ключевая часть теста.
+        // Deliberately do NOT set labels with the ownership label — key part of the test.
         ..Default::default()
     };
     docker
@@ -68,9 +68,9 @@ async fn managed_docker_rejects_foreign_resource_with_same_name() {
 
     let result = managed_docker::ensure_running(&plan).await;
 
-    // Cleanup ПЕРЕД assert — если assert паникует, контейнер всё равно
-    // удалён (прямой bollard remove, т.к. managed_docker::remove_all_resources
-    // САМА откажется трогать чужой контейнер по той же причине, что тестируем).
+    // Cleanup BEFORE the assert — if the assert panics, the container is still
+    // removed (direct bollard remove, because managed_docker::remove_all_resources
+    // itself would refuse to touch a foreign container for the very reason under test).
     let cleanup_result = docker
         .remove_container(
             "agent-connector-pg",

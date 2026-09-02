@@ -1,4 +1,4 @@
-//! ACP stdio runtime: построчный JSON-RPC loop над AdapterCore через mapper.
+//! ACP stdio runtime: line-by-line JSON-RPC loop over AdapterCore via mapper.
 
 use crate::codec::*;
 use adapter_core::{
@@ -12,7 +12,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufRea
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error};
 
-/// Обработчик ACP-запросов: маппинг на AdapterCore.
+/// ACP request handler: mapping onto AdapterCore.
 #[async_trait]
 pub trait AcpHandler: Send + Sync {
     async fn dispatch(
@@ -52,10 +52,10 @@ impl AcpHandler for AdapterCore {
 #[derive(Clone, Debug)]
 pub struct AcpRuntimeConfig {
     pub max_line_bytes: usize,
-    /// Окно ожидания завершения in-flight запросов после `shutdown`.
-    /// Используется `run_with_shutdown`: после внешнего shutdown-сигнала
-    /// runtime отвергает новые top-level requests и ждёт завершения текущей
-    /// строки не дольше этого таймаута.
+    /// Window to wait for in-flight requests to finish after `shutdown`.
+    /// Used by `run_with_shutdown`: after an external shutdown signal the
+    /// runtime rejects new top-level requests and waits for the current line
+    /// to finish no longer than this timeout.
     pub shutdown_grace: std::time::Duration,
     pub agent_id: String,
     pub agent_name: String,
@@ -82,14 +82,14 @@ impl Default for AcpRuntimeConfig {
     }
 }
 
-/// Duplex для тестов и реального stdio.
+/// Duplex for tests and real stdio.
 #[derive(Debug)]
 pub struct StdinOut<R: AsyncBufRead + Unpin + Send, W: AsyncWrite + Unpin + Send> {
     pub reader: BufReader<R>,
     pub writer: W,
 }
 
-/// Диспетчер ACP-методов; владеет core/config/caller/drain — не касается I/O.
+/// Dispatcher of ACP methods; owns core/config/caller/drain — does not touch I/O.
 struct Dispatcher {
     core: Arc<dyn AcpHandler>,
     config: AcpRuntimeConfig,
@@ -274,8 +274,8 @@ impl Dispatcher {
                     id,
                     serde_json::json!({
                         "taskId": snapshot.task_id.to_string(),
-                        // Стабильная wire-сериализация, а не Debug-вывод:
-                        // формат не зависит от derive(Debug).
+                        // Stable wire serialization, not Debug output:
+                        // the format does not depend on derive(Debug).
                         "state": serde_json::to_value(snapshot.state).unwrap_or_default(),
                     }),
                 ),
@@ -297,9 +297,9 @@ impl Dispatcher {
             .and_then(|v| v.parse().ok());
         match task_id {
             Some(task_id) => {
-                // session/update — pull-модель: отдаём снимок истории
-                // (клиент пере-поллит при необходимости). Никакой live-подписки
-                // не создаём — это snapshot-ответ по протоколу ACP.
+                // session/update — pull model: return a snapshot of the history
+                // (the client re-polls if needed). No live subscription
+                // is created — this is a snapshot response per the ACP protocol.
                 match self.core.history(task_id, 0).await {
                     Ok(events) => {
                         let events: Vec<Value> = events.iter().map(event_to_json).collect();
@@ -350,8 +350,8 @@ impl<R: AsyncBufRead + Unpin + Send, W: AsyncWrite + Unpin + Send> AcpRuntime<R,
                 }
             };
             if dispatcher.drain_token.is_cancelled() {
-                // Draining: молча не дропаем — отвечаем ошибкой, чтобы клиент
-                // знал, что сервер завершает работу и нужно переподключиться.
+                // Draining: do not drop silently — answer with an error so the client
+                // knows the server is shutting down and must reconnect.
                 debug!("draining: rejecting new top-level request");
                 if let Ok(Some(request)) = JsonRpcRequest::parse(&line) {
                     if !request.is_notification() {
@@ -386,11 +386,11 @@ impl<R: AsyncBufRead + Unpin + Send, W: AsyncWrite + Unpin + Send> AcpRuntime<R,
         debug!("acp runtime loop exited");
     }
 
-    /// Запустить runtime с внешним shutdown-сигналом (например, SIGINT).
-    /// Как только `external_shutdown` срабатывает, runtime переходит в
-    /// draining: перестаёт принимать новые top-level requests (отвечая
-    /// клиенту явной ошибкой "server is shutting down"), ждёт завершения
-    /// уже читаемой строки в пределах `shutdown_grace`, затем возвращается.
+    /// Run the runtime with an external shutdown signal (e.g. SIGINT).
+    /// Once `external_shutdown` fires, the runtime enters draining: it stops
+    /// accepting new top-level requests (answering the client with an explicit
+    /// "server is shutting down" error), waits for the line already being read
+    /// to finish within `shutdown_grace`, then returns.
     pub async fn run_with_shutdown(&mut self, external_shutdown: CancellationToken) {
         let grace = self.dispatcher.config.shutdown_grace;
         tokio::select! {
@@ -398,10 +398,10 @@ impl<R: AsyncBufRead + Unpin + Send, W: AsyncWrite + Unpin + Send> AcpRuntime<R,
             _ = external_shutdown.cancelled() => {
                 self.dispatcher.drain_token.cancel();
                 debug!("external shutdown signal received, draining ACP runtime");
-                // Даём текущему in-flight чтению/обработке строки шанс
-                // завершиться в пределах grace period, а не рвём соединение
-                // немедленно. run() сам продолжит читать stdin, но будет
-                // отвергать НОВЫЕ top-level requests из-за drain_token.
+                // Give the current in-flight line read/handling a chance to
+                // finish within the grace period instead of tearing down the connection
+                // immediately. run() will keep reading stdin, but will
+                // reject NEW top-level requests due to drain_token.
                 let _ = tokio::time::timeout(grace, self.run()).await;
             }
         }
@@ -457,7 +457,7 @@ fn event_to_json(event: &CoreEvent) -> Value {
     serde_json::json!({
         "seq": event.seq,
         "taskId": event.task_id.to_string(),
-        // Стабильная wire-сериализация вместо Debug-вывода.
+        // Stable wire serialization instead of Debug output.
         "kind": serde_json::to_value(&event.kind).unwrap_or_default(),
     })
 }
@@ -625,7 +625,7 @@ mod tests {
             make_runtime("{\"jsonrpc\":\"2.0\",\"method\":\"session/new\",\"params\":{}}\n");
         runtime.drain_token().cancel();
         runtime.run().await;
-        // Notification во время draining не получает ответ (по контракту).
+        // A notification during draining gets no response (per the contract).
         assert!(runtime.io.writer.is_empty());
     }
 }

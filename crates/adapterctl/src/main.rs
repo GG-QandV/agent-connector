@@ -1,16 +1,16 @@
-//! crates/adapterctl/src/main.rs — installer/CLI для agent-connector.
+//! crates/adapterctl/src/main.rs — installer/CLI for agent-connector.
 //!
-//! Подкоманды (по описаниям из Comment-файлов в docs/design):
-//!   install            — полный install-flow (storage choice -> build -> service)
-//!   uninstall          — удаление службы и (опционально) данных
-//!   start              — запуск службы adapterd
-//!   stop               — остановка службы adapterd
-//!   restart            — перезапуск службы adapterd
-//!   backup-postgres    — pg_dump managed-docker Postgres в файл
-//!   upgrade-postgres   — смена образа Postgres (обязательный backup перед)
+//! Subcommands (per descriptions from Comment-files in docs/design):
+//!   install            — full install-flow (storage choice -> build -> service)
+//!   uninstall          — remove the service and (optionally) the data
+//!   start              — start the adapterd service
+//!   stop               — stop the adapterd service
+//!   restart            — restart the adapterd service
+//!   backup-postgres    — pg_dump managed-docker Postgres into a file
+//!   upgrade-postgres   — change the Postgres image (mandatory backup first)
 //!
-//! Атрибуты-future: macOS-слой и graceful Ctrl+C реализованы как модули;
-//! остальное — см. LOCAL_AGENT_ADAPTERCTL_INSTALL_FILES.md.
+//! Future attributes: the macOS layer and graceful Ctrl+C are implemented as modules;
+//! for the rest — see LOCAL_AGENT_ADAPTERCTL_INSTALL_FILES.md.
 
 mod cancel;
 mod config_template;

@@ -1,11 +1,11 @@
 //! crates/driver-a2a-client/tests/wire_tests.rs
 //!
-//! Покрывает: (1) корректность сериализации/парсинга каждого wire изолированно,
-//! (2) перекрёстную несовместимость (spec-парсер не должен принять
-//! SDK-обёртку и наоборот — это фиксирует контракт, а не баг),
-//! (3) строгую фильтрацию kind в spec-парсере (регрессия найденного гапа),
-//! (4) маппинг -32601 и -32010 на осмысленные ошибки,
-//! (5) живой contract-тест через mock-сервер для обоих wire.
+//! Covers: (1) serialization/parsing correctness of each wire in isolation,
+//! (2) cross incompatibility (the spec parser must not accept
+//! the SDK wrapper and vice versa — this pins the contract, not a bug),
+//! (3) strict kind filtering in the spec parser (regression for a gap found),
+//! (4) mapping of -32601 and -32010 to meaningful errors,
+//! (5) live contract test via a mock server for both wires.
 
 use driver_a2a_client::error::A2aClientError;
 use driver_a2a_client::wire::sdk::A2aSdkWire;
@@ -72,10 +72,10 @@ fn sdk_parse_task_unknown_state_is_explicit_error_not_silent_default() {
 
 #[test]
 fn sdk_parse_task_concatenates_all_status_message_parts() {
-    // Регрессия, найденная живым E2E (adapterd SDK): hermes отвечает
-    // несколькими parts в status.message.parts ("SD"/"K"/"_OK"). Раньше
-    // бралась только parts[0] — остальной текст терялся. Spec-wire уже
-    // конкатенирует все текстовые части; теперь sdk-wire делает то же.
+    // Regression found by the live E2E (adapterd SDK): hermes answers
+    // with several parts in status.message.parts ("SD"/"K"/"_OK"). Previously
+    // only parts[0] was taken — the rest of the text was lost. Spec-wire already
+    // concatenates all text parts; now sdk-wire does the same.
     let wire = A2aSdkWire;
     let payload = json!({
         "task": {
@@ -137,9 +137,9 @@ fn spec_parse_task_is_flat_no_wrapper() {
     assert_eq!(task.output_parts[0].text.as_deref(), Some("pong"));
 }
 
-/// Регрессия найденного в аудите гапа: part без kind:"text", у которого
-/// случайно оказалось поле "text" где-то не в том месте, не должен
-/// попадать в output как текст. Строгая проверка тега kind.
+/// Regression for a gap found in the audit: a part without kind:"text" that
+/// happens to carry a "text" field somewhere it should not must
+/// not end up in the output as text. Strict check of the kind tag.
 #[test]
 fn spec_parse_ignores_non_text_kind_even_if_text_field_present() {
     let wire = A2aSpecWire;
@@ -158,13 +158,13 @@ fn spec_parse_ignores_non_text_kind_even_if_text_field_present() {
     assert_eq!(task.output_parts[0].uri.as_deref(), Some("s3://x"));
 }
 
-// ---------- Перекрёстная несовместимость (контракт, не баг) ----------
+// ---------- Cross incompatibility (contract, not a bug) ----------
 
 #[test]
 fn sdk_wire_rejects_spec_shaped_response() {
     let wire = A2aSdkWire;
-    // Ответ шлюза: плоский, lowercase state — sdk-парсер должен явно упасть
-    // на отсутствии обёртки "task", а не тихо вернуть мусорный NormalizedTask.
+    // Gateway response: flat, lowercase state — the sdk parser must fail explicitly
+    // on the missing "task" wrapper, not silently return a garbage NormalizedTask.
     let spec_shaped = json!({ "id": "task-1", "status": { "state": "completed" } });
     let err = wire.parse_task(&spec_shaped).unwrap_err();
     assert!(matches!(err, A2aClientError::ProtocolError(_)));
@@ -173,16 +173,16 @@ fn sdk_wire_rejects_spec_shaped_response() {
 #[test]
 fn spec_wire_rejects_sdk_shaped_response() {
     let wire = A2aSpecWire;
-    // Ответ adapterd: обёртка {task:...} — у плоского парсера result.get("id")
-    // не найдёт id на верхнем уровне и должен упасть с понятной ошибкой,
-    // а не спутать вложенный task.id.
+    // adapterd response: {task:...} wrapper — the flat parser's result.get("id")
+    // won't find an id at the top level and must fail with a clear error,
+    // not mix up the nested task.id.
     let sdk_shaped =
         json!({ "task": { "id": "task-1", "status": { "state": "TASK_STATE_COMPLETED" } } });
     let err = wire.parse_task(&sdk_shaped).unwrap_err();
     assert!(matches!(err, A2aClientError::ProtocolError(_)));
 }
 
-// ---------- Маппинг ошибок ----------
+// ---------- Error mapping ----------
 
 #[tokio::test]
 async fn method_not_found_hint_mentions_wire_format_and_method() {
@@ -248,7 +248,7 @@ async fn context_lost_error_is_distinct_from_generic_remote_error() {
     assert!(err.to_string().contains("fresh context_id"));
 }
 
-// ---------- Contract: полный invoke через mock-сервер, оба wire ----------
+// ---------- Contract: full invoke through a mock server, both wires ----------
 
 #[tokio::test]
 async fn full_invoke_completes_via_sdk_wire() {

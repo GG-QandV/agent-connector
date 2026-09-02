@@ -1,7 +1,7 @@
-//! crates/adapterctl/src/cancel.rs — graceful cancel helper (часть 1+3 из
-//! adapterctl_graceful_cancel.rs): `run_cancellable()` оборачивает future в
-//! select! с ctrl_c(). Часть 2 (docker pull) встроена в managed_docker.rs;
-//! atomic backup — в postgres_lifecycle.rs.
+//! crates/adapterctl/src/cancel.rs — graceful cancel helper (parts 1+3 of
+//! adapterctl_graceful_cancel.rs): `run_cancellable()` wraps a future in
+//! select! with ctrl_c(). Part 2 (docker pull) is built into managed_docker.rs;
+//! atomic backup — into postgres_lifecycle.rs.
 
 #[derive(Debug, thiserror::Error)]
 pub enum CancelError {
@@ -9,9 +9,9 @@ pub enum CancelError {
     Interrupted(String),
 }
 
-/// Обёртывает future в select! с ctrl_c(), возвращает Err(Interrupted)
-/// вместо мгновенного обрыва процесса — вызывающий код получает шанс
-/// сделать cleanup (удалить .tmp, напечатать статус).
+/// Wraps a future in select! with ctrl_c(), returns Err(Interrupted)
+/// instead of an instant process abort — the calling code gets a chance
+/// to do cleanup (remove .tmp, print status).
 pub async fn run_cancellable<F, T>(operation_name: &str, future: F) -> Result<T, CancelError>
 where
     F: std::future::Future<Output = T>,

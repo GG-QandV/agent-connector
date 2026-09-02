@@ -1,6 +1,6 @@
-//! crates/adapterctl/src/config_template.rs — загрузка/валидация шаблона
-//! `agents:` секции из --config. Использует РЕАЛЬНЫЕ типы из adapterd
-//! (ре-экспорт config через adapterd::config), не собственный парсер.
+//! crates/adapterctl/src/config_template.rs — load/validate the config template
+//! of the `agents:` section from --config. Uses REAL types from adapterd
+//! (config re-export via adapterd::config), not its own parser.
 
 use adapterd::config::{AgentConfig, AgentTransportConfig, Config};
 use std::path::{Path, PathBuf};
@@ -22,14 +22,14 @@ pub enum TemplateError {
     UnverifiableStdioCommand { agent_id: String, command: String },
 }
 
-/// Результат загрузки шаблона — только список агентов. Секция
-/// storage/mode/runtime игнорируется: эти решения принимает install-flow.
+/// Config template load result — the agent list only. The
+/// storage/mode/runtime section is ignored: the install-flow makes those decisions.
 pub struct AgentsTemplate {
     pub agents: Vec<AgentConfig>,
 }
 
-/// Источник шаблона: явный --config путь, либо встроенный default
-/// (config/adapter.example.yaml в repo).
+/// Template source: an explicit --config path, or the built-in default
+/// (config/adapter.example.yaml in the repo).
 pub fn load(
     explicit_path: Option<&Path>,
     repo_root: &Path,
@@ -58,8 +58,8 @@ pub fn load(
     })
 }
 
-/// Best-effort проверка ДО установки, что stdio-агенты реально смогут
-/// запуститься — наличие command на PATH или как абсолютный существующий файл.
+/// Best-effort preflight check BEFORE installation that stdio agents can really
+/// start — command present on PATH or as an absolute existing file.
 fn validate_agents_runnable(agents: &[AgentConfig]) -> Result<(), TemplateError> {
     for agent in agents {
         if let AgentTransportConfig::Stdio { command, .. } = &agent.transport {

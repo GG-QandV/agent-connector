@@ -1,6 +1,6 @@
-//! crates/adapterctl/src/platform/windows.rs — sc.exe-based реализация
-//! `PlatformServiceManager` для Windows 10/11/Server. Копия черновика
-//! adapterctl_windows.rs с адаптацией под собранный контракт.
+//! crates/adapterctl/src/platform/windows.rs — sc.exe-based implementation
+//! of `PlatformServiceManager` for Windows 10/11/Server. Copy of the draft
+//! adapterctl_windows.rs adapted to the assembled contract.
 
 use super::{PlatformError, PlatformServiceManager, ServiceContext};
 use std::path::Path;
@@ -8,15 +8,15 @@ use std::process::Command;
 
 pub struct WindowsService;
 
-/// Docker daemon endpoint — npipe для локального Docker Desktop/Engine.
-/// TCP-вариант означает небезопасно открытый daemon без TLS — installer
-/// его не выбирает сам.
+/// Docker daemon endpoint — npipe for a local Docker Desktop/Engine.
+/// A TCP variant means an insecurely open daemon without TLS — the installer
+/// never picks it on its own.
 const DOCKER_NPIPE: &str = "npipe:////./pipe/docker_engine";
 
 impl PlatformServiceManager for WindowsService {
     fn ensure_service_user(&self, _name: &str) -> Result<(), PlatformError> {
-        // Виртуальный service account NT SERVICE\adapterd создаётся
-        // автоматически Service Control Manager при sc.exe create.
+        // The virtual service account NT SERVICE\adapterd is created
+        // automatically by the Service Control Manager on sc.exe create.
         Ok(())
     }
 
@@ -82,8 +82,8 @@ impl PlatformServiceManager for WindowsService {
 
     fn unregister_service(&self, name: &str) -> Result<(), PlatformError> {
         require_admin()?;
-        // stop может вернуть ненулевой код, если служба уже остановлена —
-        // не фейлим на этом, только на delete.
+        // stop may return a non-zero code if the service is already stopped —
+        // do not fail on it, only on delete.
         let _ = self.stop_service(name);
         run_checked("sc.exe", &["delete", name], "sc.exe delete failed")?;
         Ok(())
@@ -100,8 +100,8 @@ impl PlatformServiceManager for WindowsService {
 
     fn stop_service(&self, name: &str) -> Result<(), PlatformError> {
         require_admin()?;
-        // sc.exe stop на уже-остановленной службе возвращает ошибку — это
-        // штатное состояние, не фейлим: остановка идемпотентна.
+        // sc.exe stop on an already-stopped service returns an error — this is
+        // a normal state, do not fail: stopping is idempotent.
         match Command::new("sc.exe").args(["stop", name]).status() {
             Ok(_) => Ok(()),
             Err(e) => Err(PlatformError::CommandFailed(format!(
@@ -112,7 +112,7 @@ impl PlatformServiceManager for WindowsService {
 
     fn restart_service(&self, name: &str) -> Result<(), PlatformError> {
         require_admin()?;
-        // stop идемпотентен (игнорируем уже-остановленную), затем start.
+        // stop is idempotent (we ignore an already-stopped service), then start.
         let _ = self.stop_service(name);
         std::thread::sleep(std::time::Duration::from_secs(2));
         self.start_service(name)
@@ -186,7 +186,7 @@ fn lock_down_read_only(path: &Path, service_account: &str) -> Result<(), Platfor
     )
 }
 
-/// Docker-доступность на Windows: только npipe, без TCP fallback.
+/// Docker availability on Windows: npipe only, no TCP fallback.
 pub fn docker_endpoint() -> &'static str {
     DOCKER_NPIPE
 }

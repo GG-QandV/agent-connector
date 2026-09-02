@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Локальный запуск adapterd с SQLite profile.
-# Первый аргумент — путь к конфигу (дефолт adapter.yaml).
+# Local run of adapterd with the SQLite profile.
+# First argument — path to the config (default adapter.yaml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

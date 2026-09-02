@@ -70,11 +70,11 @@ pub trait AgentDriver: Send + Sync {
 
 pub struct RegisteredAgent {
     pub id: AgentId,
-    /// Список skills, доступных через этот агент. Хранится в `std::sync::RwLock`
-    /// (не tokio) намеренно: `AgentCardProducer::card()` — синхронный метод
-    /// чужого SDK trait, он должен читать skills без `.await`. `std::sync::RwLock`
-    /// даёт синхронный `read()`, запись — короткое присваивание нового Vec
-    /// (микросекунды), блокировки thread здесь приемлемы.
+    /// List of skills available through this agent. Stored in a `std::sync::RwLock`
+    /// (not tokio) deliberately: `AgentCardProducer::card()` is a synchronous method
+    /// of a foreign SDK trait and must read skills without `.await`. `std::sync::RwLock`
+    /// gives a synchronous `read()`; writing is a short assignment of a new Vec
+    /// (microseconds), thread blocking is acceptable here.
     skills: std::sync::RwLock<Vec<String>>,
     pub driver: Arc<dyn AgentDriver>,
     pub limits: AgentLimits,
@@ -98,7 +98,7 @@ impl RegisteredAgent {
         }
     }
 
-    /// Снапшот текущего списка skills (клонирование под коротким read-lock).
+    /// Snapshot of the current skills list (cloned under a short read-lock).
     pub fn skills(&self) -> Vec<String> {
         self.skills
             .read()
@@ -106,7 +106,7 @@ impl RegisteredAgent {
             .unwrap_or_default()
     }
 
-    /// Проверка одного skill без клонирования всего Vec — hot path resolve().
+    /// Check a single skill without cloning the whole Vec — hot path of resolve().
     pub fn has_skill(&self, skill: &str) -> bool {
         self.skills
             .read()
@@ -114,7 +114,7 @@ impl RegisteredAgent {
             .unwrap_or(false)
     }
 
-    /// Точка входа для hot-update: вызывается driver-mcp при получении
+    /// Entry point for hot-update: called by driver-mcp upon receiving
     /// notifications/tools/list_changed.
     pub fn update_skills(&self, new_skills: Vec<String>) {
         if let Ok(mut guard) = self.skills.write() {
@@ -138,7 +138,7 @@ impl AgentRegistry {
     pub fn get(&self, id: &AgentId) -> Option<Arc<RegisteredAgent>> {
         self.agents.get(id).map(|v| v.clone())
     }
-    /// Все зарегистрированные агенты (для agent card и операций-обзора).
+    /// All registered agents (for agent card and overview operations).
     pub fn agents(&self) -> Vec<Arc<RegisteredAgent>> {
         self.agents
             .iter()
@@ -191,15 +191,15 @@ struct ActiveTask {
 pub struct TaskSubscription {
     pub history: Vec<CoreEvent>,
     pub receiver: broadcast::Receiver<CoreEvent>,
-    /// Максимальный `seq` среди событий в `history`. События из live
-    /// `receiver` с `seq <= history_end_seq` — это дубликаты (успели попасть
-    /// и в history, и в broadcast), их должен отфильтровать потребитель.
+    /// Maximum `seq` among the events in `history`. Events from the live
+    /// `receiver` with `seq <= history_end_seq` are duplicates (they already landed
+    /// into both history and broadcast), the consumer must filter them out.
     pub history_end_seq: Option<EventSeq>,
 }
 
-/// По умолчанию каждый caller может держать одновременно столько же задач,
-/// сколько глобальный пул. Вызывается только для `with_caller_quota` /
-/// remote profile; локальный `new()` сохраняет прежнее поведение.
+/// By default each caller may hold as many concurrent tasks as the global
+/// pool allows. Used only by `with_caller_quota` /
+/// remote profile; the local `new()` keeps the previous behavior.
 const DEFAULT_CALLER_MAX_CONCURRENT: usize = 1;
 
 struct CoreInner {
@@ -208,9 +208,9 @@ struct CoreInner {
     policy: Arc<dyn PolicyEngine>,
     global_permits: Arc<Semaphore>,
     active: DashMap<TaskId, ActiveTask>,
-    // Per-caller concurrency quota. Инициализируется лениво при первом
-    // invoke от конкретного caller. Значение по умолчанию — из CoreConfig,
-    // не из AgentLimits: caller quota не привязана к конкретному агенту.
+    // Per-caller concurrency quota. Initialized lazily on the first
+    // invoke from a given caller. The default value comes from CoreConfig,
+    // not from AgentLimits: the caller quota is not tied to a specific agent.
     per_caller_permits: DashMap<CallerId, Arc<Semaphore>>,
     default_caller_max_concurrent: usize,
 }
@@ -236,8 +236,8 @@ impl AdapterCore {
         )
     }
 
-    /// Как `new()`, но с явным per-caller concurrency limit. Используйте это
-    /// в remote profile, где один caller не должен вытеснять остальных.
+    /// Like `new()`, but with an explicit per-caller concurrency limit. Use this
+    /// in remote profile, where one caller must not crowd out the others.
     pub fn with_caller_quota(
         store: Arc<dyn TaskStore>,
         registry: Arc<AgentRegistry>,
@@ -289,19 +289,19 @@ impl AdapterCore {
         task_id: TaskId,
         after_seq: EventSeq,
     ) -> Result<TaskSubscription, CoreError> {
-        // Порядок операций (history ДО live subscribe) — намеренный и
-        // соответствует canonical design: "при reconnect transport должен
-        // запросить events_after из store, ЗАТЕМ подписаться на live events".
+        // The order of operations (history BEFORE live subscribe) is deliberate
+        // and matches the canonical design: "on reconnect the transport must
+        // request events_after from the store, THEN subscribe to live events".
         //
-        // Это НЕ race condition при условии, что TaskStore::events_after
-        // читает под READ COMMITTED-подобной semantics (обычный SQL SELECT на
-        // момент вызова), а не устаревший snapshot. transition() пишет в
-        // store и делает tx.send() последовательно в одной функции, store
-        // write первым — значит любое событие, отправленное между чтением
-        // history и открытием receiver, либо (а) уже видно в history благодаря
-        // записи в store ДО broadcast, либо (б) будет получено через receiver
-        // как дубликат. Потери не возникает — возможен только дубликат,
-        // который потребитель фильтрует по `history_end_seq`.
+        // This is NOT a race condition provided that TaskStore::events_after
+        // reads with READ COMMITTED-like semantics (a regular SQL SELECT at
+        // call time), not a stale snapshot. transition() writes to the
+        // store and calls tx.send() sequentially in one function, the store
+        // write comes first — so any event sent between reading
+        // history and opening the receiver is either (a) already visible in history thanks
+        // to the store write BEFORE broadcast, or (b) will arrive via the receiver
+        // as a duplicate. No loss occurs — only a duplicate is possible,
+        // which the consumer filters by `history_end_seq`.
         let history = self
             .inner
             .store
@@ -320,9 +320,9 @@ impl AdapterCore {
         })
     }
 
-    /// Pull-модель чтения истории событий без live-подписки.
-    /// Используется для `session/update` (snapshot-ответ): не создаёт
-    /// broadcast-receiver, поэтому нет «мёртвого» канала.
+    /// Pull model for reading the event history without a live subscription.
+    /// Used for `session/update` (snapshot reply): it does not create a
+    /// broadcast-receiver, so there is no "dead" channel.
     pub async fn history(
         &self,
         task_id: TaskId,
@@ -383,9 +383,9 @@ impl AdapterCore {
             )
             .await?;
 
-        // Все проверки лимитов выполняются ДО вызова driver. Очередь —
-        // отдельный bounded semaphore: превышение max_queued_tasks даёт
-        // typed reject, а не ожидание слота.
+        // All limit checks run BEFORE calling the driver. The queue is a
+        // separate bounded semaphore: exceeding max_queued_tasks gives
+        // a typed reject, not waiting for a slot.
         let queue = match agent.queue_permits.clone().try_acquire_owned() {
             Ok(permit) => permit,
             Err(_) => {
@@ -403,10 +403,10 @@ impl AdapterCore {
                 )));
             }
         };
-        // Per-caller quota между queue и global: первым делом задача не
-        // должна занимать глобальный слот, пока не пройдёт лимит своего
-        // caller'а. Acquire вне очереди (try_acquire) — как и глобальный
-        // лимит, typed reject вместо ожидания.
+        // The per-caller quota sits between queue and global: first of all, a task
+        // must not occupy a global slot until it passes its own
+        // caller's limit. Acquire is out-of-queue (try_acquire) — like the global
+        // limit, a typed reject instead of waiting.
         let caller_permit = match self.caller_permits(&caller.id).try_acquire_owned() {
             Ok(permit) => permit,
             Err(_) => {
@@ -457,16 +457,16 @@ impl AdapterCore {
                 )));
             }
         };
-        drop(queue); // задача вышла из очереди и получила слот исполнения
+        drop(queue); // the task left the queue and got an execution slot
         let timeout = agent.limits.default_timeout;
         let core = self.clone();
         tokio::spawn(async move {
             let _caller = caller_permit;
             let _global = global;
             let _agent = per_agent;
-            // Timeout отменяет driver: если default_timeout истёк, вызываем
-            // cancel у driver и переводим задачу в terminal timeout state.
-            // Сам timeout-future отбрасывается — driver не остаётся висеть.
+            // Timeout cancels the driver: if default_timeout expired, we call
+            // cancel on the driver and move the task into terminal timeout state.
+            // The timeout-future itself is dropped — the driver is not left hanging.
             match tokio::time::timeout(timeout, core.run_driver(agent.clone(), task_id, request))
                 .await
             {
@@ -737,8 +737,8 @@ mod tests {
     use memory_task_store::MemoryTaskStore;
     use std::time::Duration;
 
-    /// Driver, блокирующий invoke: задача "зависает" до завершения теста,
-    /// чтобы второй invoke того же caller гарантированно упёрся в quota.
+    /// Driver that blocks invoke: the task "hangs" until the test finishes,
+    /// so that a second invoke from the same caller definitely hits the quota.
     struct BlockingDriver {
         release: Arc<tokio::sync::Notify>,
     }
@@ -833,15 +833,15 @@ mod tests {
     #[tokio::test]
     async fn caller_quota_rejects_second_concurrent_task_from_same_caller() {
         let core = test_core(1);
-        // Первый invoke создаёт задачу и удерживает единственный permit
-        // caller'а (driver ждёт release — задача жива до конца теста).
+        // The first invoke creates the task and holds the caller's only
+        // permit (the driver waits for release — the task stays alive until the test ends).
         assert!(invoke_async(&core, "caller-a", "k1").await.is_ok());
-        // Второй invoke того же caller — quota exhausted.
+        // Second invoke from the same caller — quota exhausted.
         let err = invoke_async(&core, "caller-a", "k2")
             .await
             .expect_err("expected quota rejection");
         assert!(matches!(err, CoreError::ResourceExhausted(_)));
-        // Другой caller не затронут.
+        // Another caller is unaffected.
         assert!(invoke_async(&core, "caller-b", "k3").await.is_ok());
     }
 
@@ -850,7 +850,7 @@ mod tests {
         let core = test_core(2);
         assert!(invoke_async(&core, "caller-a", "k1").await.is_ok());
         assert!(invoke_async(&core, "caller-a", "k2").await.is_ok());
-        // Третий упёрся в quota=2.
+        // The third one hits quota=2.
         let err = invoke_async(&core, "caller-a", "k3")
             .await
             .expect_err("expected quota rejection");
@@ -876,7 +876,7 @@ mod tests {
         assert!(agent.has_skill("old-skill"));
         assert!(!agent.has_skill("new-skill"));
 
-        // Hot-update (driver-mcp при tools/list_changed).
+        // Hot-update (driver-mcp on tools/list_changed).
         agent.update_skills(vec!["new-skill".into()]);
 
         assert!(!agent.has_skill("old-skill"), "old skill must be replaced");
@@ -914,7 +914,7 @@ mod tests {
         };
         assert!(registry.resolve(&request_old).is_ok());
 
-        // Hot-update: старый skill исчезает, появляется новый.
+        // Hot-update: the old skill disappears, a new one appears.
         let agent = registry.get(&AgentId("hot-update".into())).unwrap();
         agent.update_skills(vec!["new-skill".into()]);
 

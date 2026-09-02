@@ -1,8 +1,8 @@
 //! crates/driver-a2a-client/src/wire/mod.rs
 //!
-//! Wire-формат — деталь транспорта. AgentDriver-логика (invoke/cancel/
-//! provide_input) работает только с NormalizedTask и никогда не видит
-//! JSON-RPC имена методов или регистр полей конкретного диалекта.
+//! Wire format — a transport detail. AgentDriver logic (invoke/cancel/
+//! provide_input) works only with NormalizedTask and never sees
+//! JSON-RPC method names or field casing of a particular dialect.
 
 pub mod sdk;
 pub mod spec;
@@ -48,9 +48,9 @@ pub struct NormalizedTask {
     pub output_parts: Vec<NormalizedPart>,
 }
 
-/// Какой RPC-метод использовать для конкретной операции. Явно, а не по
-/// unified enum — каждый wire сам решает, как называется метод и куда
-/// класть task_id (taskId camelCase vs id в params плоского tasks/get).
+/// Which RPC method to use for a given operation. Explicit, not via a
+/// unified enum — each wire decides on its own how the method is named and where
+/// to put task_id (taskId camelCase vs id in the params of the flat tasks/get).
 pub enum A2aOperation<'a> {
     SendMessage {
         parts: &'a [NormalizedPart],
@@ -66,18 +66,18 @@ pub enum A2aOperation<'a> {
 }
 
 pub trait A2aWire: Send + Sync {
-    /// Человекочитаемое имя wire-формата — используется только в сообщениях
-    /// об ошибках (см. error::from_jsonrpc_error), не влияет на протокол.
+    /// Human-readable wire-format name — used only in error
+    /// messages (see error::from_jsonrpc_error), does not affect the protocol.
     fn name(&self) -> &'static str;
 
-    /// JSON-RPC method для данной операции в этом wire-формате.
+    /// JSON-RPC method for this operation in this wire format.
     fn jsonrpc_method(&self, op: &A2aOperation<'_>) -> &'static str;
 
-    /// Строит `params` JSON-RPC запроса для данной операции.
+    /// Builds the JSON-RPC request `params` for this operation.
     fn build_params(&self, op: &A2aOperation<'_>) -> Value;
 
-    /// Разбирает `result` ответа в нормализованный Task, независимо от
-    /// того, была ли это операция SendMessage, GetTask или CancelTask —
-    /// все три в обоих wire-форматах возвращают Task-подобную структуру.
+    /// Parses the response `result` into a normalized Task, regardless of
+    /// whether it was the SendMessage, GetTask or CancelTask operation —
+    /// all three return a Task-like structure in both wire formats.
     fn parse_task(&self, result: &Value) -> Result<NormalizedTask, A2aClientError>;
 }

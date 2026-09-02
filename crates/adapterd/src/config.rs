@@ -34,16 +34,16 @@ pub struct Config {
     pub auth: AuthConfig,
 }
 
-/// Bearer-token аутентификация JSON-RPC inbound.
-/// Пусто (по умолчанию) = auth отключена, используется `AllowAllPolicy`.
+/// Bearer-token authentication for inbound JSON-RPC.
+/// Empty (by default) = auth disabled, `AllowAllPolicy` is used.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AuthConfig {
     #[serde(default)]
     pub bearer_tokens: Vec<BearerTokenEntry>,
 }
 
-/// Одна запись доступа: имя env-переменной с токеном -> caller identity.
-/// Секрет в конфиг не кладётся — только имя env-переменной.
+/// One access entry: name of the env variable holding the token -> caller identity.
+/// The secret is not stored in the config — only the env variable name.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BearerTokenEntry {
     pub token_env: String,
@@ -183,21 +183,21 @@ pub enum AgentTransportConfig {
         allow_http_development: bool,
     },
     Mcp {
-        /// Транспорт до самого MCP-сервера: как rmcp соединяется с ним.
+        /// Transport to the MCP server itself: how rmcp connects to it.
         #[serde(flatten)]
         transport: McpTransportConfig,
-        /// Явный allowlist tool names, которые должны стать skills. Пусто =
-        /// все tools сервера (не рекомендуется для remote/public profile —
-        /// см. docs/driver-mcp-spec.md раздел безопасности).
+        /// Explicit allowlist of tool names that must become skills. Empty =
+        /// all tools of the server (not recommended for remote/public profile —
+        /// see the security section of docs/driver-mcp-spec.md).
         #[serde(default)]
         allowed_tools: Vec<String>,
-        /// Таймаут на discovery (tools/list) при старте.
+        /// Timeout for discovery (tools/list) at startup.
         #[serde(default = "default_mcp_discovery_timeout")]
         discovery_timeout_seconds: u64,
     },
-    /// A2A (HTTP JSON-RPC) клиент: adapterd вызывает внешний A2A-агент
-    /// (ADR-0003). Подходит для любого A2A-совместимого агента, включая
-    /// другой инстанс agent-connector или шлюз ACP-A2A.
+    /// A2A (HTTP JSON-RPC) client: adapterd calls an external A2A agent
+    /// (ADR-0003). Fits any A2A-compatible agent, including
+    /// another agent-connector instance or the ACP-A2A gateway.
     A2aClient {
         endpoint: String,
         #[serde(default)]
@@ -206,18 +206,18 @@ pub enum AgentTransportConfig {
         allow_http_development: bool,
         #[serde(default = "default_a2a_timeout_seconds")]
         request_timeout_seconds: u64,
-        /// Диалект JSON-RPC: `sdk` (официальный a2a-rs SDK, по умолчанию)
-        /// или `spec` (семантический шлюз ACP-A2A_gateway).
+        /// JSON-RPC dialect: `sdk` (official a2a-rs SDK, by default)
+        /// or `spec` (semantic gateway ACP-A2A_gateway).
         #[serde(default)]
         wire_format: A2aWireFormat,
-        /// URL Agent Card (обычно "<base>/.well-known/agent.json").
-        /// Используется при wire_format: auto — детект по protocolVersion
-        /// приоритетнее зонда (ТЗ §3.2 п.4).
+        /// Agent Card URL (usually "<base>/.well-known/agent.json").
+        /// Used when wire_format: auto — detection via protocolVersion
+        /// takes priority over the probe (spec §3.2 item 4).
         #[serde(default)]
         agent_card_url: Option<String>,
     },
-    /// ACP (stdio JSON-RPC) клиент: adapterd спавнит внешний ACP-агент как
-    /// child-процесс (ADR-0003).
+    /// ACP (stdio JSON-RPC) client: adapterd spawns an external ACP agent as
+    /// a child process (ADR-0003).
     AcpClient {
         command: PathBuf,
         #[serde(default)]
@@ -225,9 +225,9 @@ pub enum AgentTransportConfig {
         #[serde(default)]
         working_dir: Option<PathBuf>,
     },
-    /// ANP (Agent-to-Agent Networking Protocol) клиент: outbound ANP
-    /// transport с negotiated `agent-connector.anp-task.v1` профилем.
-    /// EXPERIMENTAL — см. docs/anp-integration.md.
+    /// ANP (Agent-to-Agent Networking Protocol) client: outbound ANP
+    /// transport with a negotiated `agent-connector.anp-task.v1` profile.
+    /// EXPERIMENTAL — see docs/anp-integration.md.
     Anp {
         /// ANP peer endpoint (e.g. `https://peer.example/rpc`).
         endpoint: String,
@@ -303,20 +303,20 @@ fn default_reconnect_attempts() -> u32 {
     8
 }
 
-/// Диалект A2A JSON-RPC для driver-a2a-client.
+/// A2A JSON-RPC dialect for driver-a2a-client.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum A2aWireFormat {
-    /// Официальный a2a-rs SDK JSON-RPC: SendMessage/GetTask/CancelTask,
-    /// proto-поля, обёртка {task: ...}. Совместим с protocol-a2a-server.
+    /// Official a2a-rs SDK JSON-RPC: SendMessage/GetTask/CancelTask,
+    /// proto fields, {task: ...} wrapper. Compatible with protocol-a2a-server.
     #[default]
     Sdk,
-    /// Семантический шлюз ACP-A2A_gateway: message/send, плоский Task,
-    /// lowercase-состояния.
+    /// Semantic gateway ACP-A2A_gateway: message/send, flat Task,
+    /// lowercase states.
     Spec,
-    /// Диалект неизвестен на момент конфигурации — определяется зондом
-    /// (dialect_probe) при первом контакте, результат кэшируется.
-    /// Приоритет при неоднозначности — Sdk (§3.4 ТЗ).
+    /// Dialect unknown at configuration time — determined by a probe
+    /// (dialect_probe) on first contact, the result is cached.
+    /// On ambiguity the priority is Sdk (spec §3.4).
     Auto,
 }
 
@@ -330,8 +330,8 @@ pub enum McpTransportConfig {
         #[serde(default)]
         env: HashMap<String, String>,
     },
-    /// HTTP-транспорт MCP-сервера описан в спеке, но не реализован
-    /// (driver возвращает явную ошибку при старте).
+    /// HTTP transport of the MCP server is described in the spec but not
+    /// implemented (the driver returns an explicit error at startup).
     #[allow(dead_code)]
     Http {
         endpoint: String,
@@ -402,10 +402,10 @@ impl Config {
                     )));
                 }
             }
-            // MCP: allowed_tools обязателен вне local profile. Пустой allowlist
-            // (разрешить все tools сервера) допустим только в local/dev —
-            // симметрично правилу "не принимать произвольные external agent
-            // endpoints" (docs/driver-mcp-spec.md раздел безопасности).
+            // MCP: allowed_tools is required outside the local profile. An empty
+            // allowlist (allow all tools of the server) is acceptable only in
+            // local/dev — symmetric to the rule "do not accept arbitrary external
+            // agent endpoints" (security section of docs/driver-mcp-spec.md).
             if let AgentTransportConfig::Mcp { allowed_tools, .. } = &agent.transport {
                 if matches!(self.mode, Mode::Remote) && allowed_tools.is_empty() {
                     return Err(ConfigError::Validation(format!(
@@ -414,7 +414,7 @@ impl Config {
                     )));
                 }
             }
-            // A2A client endpoint: тот же https-check, что для HttpSse.
+            // A2A client endpoint: the same https-check as for HttpSse.
             if let AgentTransportConfig::A2aClient {
                 endpoint,
                 allow_http_development,

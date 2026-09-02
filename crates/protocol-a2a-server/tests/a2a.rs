@@ -1,4 +1,4 @@
-//! Тесты: agent card, e2e JSON-RPC send, unsupported method, healthz/readyz.
+//! Tests: agent card, e2e JSON-RPC send, unsupported method, healthz/readyz.
 
 use adapter_core::{
     AdapterCore, AgentDriver, AgentLimits, AgentRegistry, AllowAllPolicy, CoreError,
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 use tower::ServiceExt;
 
-/// Тестовый driver: мгновенно завершает задачу.
+/// Test driver: completes the task instantly.
 struct EchoDriver;
 
 #[async_trait]
@@ -186,7 +186,7 @@ async fn test_unsupported_method() {
 }
 
 fn make_auth_router() -> axum::Router {
-    // Токен читается из env-переменной — ставим её прямо в тесте.
+    // The token is read from an env var — we set it right in the test.
     std::env::set_var("ADAPTER_TEST_TOKEN", "secret-token");
     let store: Arc<dyn adapter_store_contract::TaskStore> = Arc::new(MemoryTaskStore::new());
     let registry = Arc::new(AgentRegistry::new());
@@ -251,7 +251,7 @@ fn make_auth_router() -> axum::Router {
 async fn test_bearer_auth_protects_jsonrpc_but_not_card() {
     let app = make_auth_router();
 
-    // JSON-RPC без токена — 401.
+    // JSON-RPC without a token — 401.
     let req = Request::builder()
         .uri("/")
         .method("POST")
@@ -269,7 +269,7 @@ async fn test_bearer_auth_protects_jsonrpc_but_not_card() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
-    // JSON-RPC с валидным токеном — не 401 (задача не найдена, но запрос допущен).
+    // JSON-RPC with a valid token — not 401 (task not found, but the request was admitted).
     let req = Request::builder()
         .uri("/")
         .method("POST")
@@ -288,7 +288,7 @@ async fn test_bearer_auth_protects_jsonrpc_but_not_card() {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_ne!(resp.status(), StatusCode::UNAUTHORIZED);
 
-    // Agent card остаётся публичной.
+    // The agent card stays public.
     let req = Request::builder()
         .uri("/.well-known/agent-card.json")
         .body(Body::empty())
