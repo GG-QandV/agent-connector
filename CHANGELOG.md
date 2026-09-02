@@ -8,9 +8,9 @@ A release means: bump that single line, add an entry here, tag `vX.Y.Z`. The
 `.github/workflows/release.yml` builds the binaries and attaches them to the
 GitHub Release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.2]
 
-### Fixed
+### Fixed (patch release)
 - macOS: the generated launchd plist hardcoded `UserName = _adapterd` while the installer
   created (and chowned files to) the `--user` account, so launchd was pointed at an account
   that does not exist. The plist now carries `ctx.user`, with a regression test.
