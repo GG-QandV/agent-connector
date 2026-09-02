@@ -23,3 +23,6 @@ coverage/
 # (scripts/publish-docs.sh), локальную правит индекатор — в diff она не должна попасть
 /AGENTS.md
 /CLAUDE.md
+
+# заметное локальное правило о чистке файлов, которые пачкает индекатор (в репо не попадает)
+/_LOCAL_RULE_gitnexus-docs.md

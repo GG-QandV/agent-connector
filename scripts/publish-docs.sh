@@ -46,6 +46,12 @@ case "$MODE" in
       git update-index --skip-worktree "$f" 2>/dev/null || true   # шум индексатора не должен попадать в diff
       echo "  skip-worktree включён для $f (снять: git update-index --no-skip-worktree $f)"
     done
+    # только что опубликованные файлы локально ещё untracked — подтягиваем их в индекс,
+    # иначе git pull перезапишет их молча, а флаг skip-worktree спадёт
+    git pull --ff-only --quiet origin main 2>/dev/null || echo "  пулл пропущен (не ff-only) — обнови вручную"
+    for f in "${FILES[@]}"; do
+      [ -f "$f" ] && git update-index --skip-worktree "$f" 2>/dev/null || true
+    done
     ;;
   --dry-run|"")
     for f in "${FILES[@]}"; do
