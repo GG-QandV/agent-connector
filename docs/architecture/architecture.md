@@ -34,11 +34,11 @@ adapter-store-contract ← adapter-core
 
 Detailed architecture and specs live in `docs/design/`:
 
-- [Runtime: architecture](design/rust-agent-adapter-architecture.md)
-- [Per-crate specs](design/universal-agent-adapter-module-specifications.md)
-- [Production NFRs](design/universal-agent-adapter-production-nfr.md)
-- [Multi-agent section](design/agent-adapter-multi-agent-section.md)
-- [A2A SDK pins](design/a2a-sdk-pinned-dependencies.toml)
+- `rust-agent-adapter-architecture.md` (Runtime: architecture)
+- `universal-agent-adapter-module-specifications.md` (Per-crate specs)
+- `universal-agent-adapter-production-nfr.md` (Production NFRs)
+- `agent-adapter-multi-agent-section.md` (Multi-agent section)
+- `a2a-sdk-pinned-dependencies.toml` (A2A SDK pins)
 
 ## What is implemented
 
@@ -50,4 +50,4 @@ Postgres migrations (`migration_guard` in `postgres-task-store-adapter`),
 MCP driver (including hot-update of skills on `tools/list_changed`).
 Not implemented: `tests/integration` (empty directories, README only),
 `tests/contract`/`tests/fixtures` — stubs. Statuses are in
-[`operations.md`](operations.md) and [`protocol-compatibility.md`](protocol-compatibility.md).
+[`operations.md`](../guides/operations.md) and [`protocol-compatibility.md`](protocol-compatibility.md).

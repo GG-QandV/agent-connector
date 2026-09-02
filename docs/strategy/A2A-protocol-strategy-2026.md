@@ -255,7 +255,7 @@ The ecosystem sees A2A and ANP as **complementary**, not replacements:
 
 Goal: **align the wire layer of the gateway and the adapter to the SDK → Spec → ACP priorities**, with automatic dialect detection for the client.
 
-> The detailed unified ТЗ lives in `docs/SPEC-a2a-dialects-gateway-adapter.md` (Section 1 — gateway, Section 2 — adapter, Section 3 — common dialect probe).
+> The detailed unified ТЗ lives in `docs/specs/SPEC-a2a-dialects-gateway-adapter.md` (Section 1 — gateway, Section 2 — adapter, Section 3 — common dialect probe).
 
 ### 9.1 Target connection scheme
 

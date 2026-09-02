@@ -66,12 +66,12 @@ to a `.env` file next to the config.
 
 ## Architecture
 
-![Architecture diagram](docs/architecture.svg)
+![Architecture diagram](docs/architecture/architecture.svg)
 
 Six layers: External Clients → Protocol Servers → Core Runtime → Storage → Drivers → Binaries.
-Narrative: [docs/architecture.md](docs/architecture.md) ·
-[docs/agent-connector-canonical-architecture.md](docs/agent-connector-canonical-architecture.md) ·
-[docs/streaming-architecture.md](docs/streaming-architecture.md).
+Narrative: [docs/architecture.md](docs/architecture/architecture.md) ·
+[docs/architecture/agent-connector-canonical-architecture.md](docs/architecture/agent-connector-canonical-architecture.md) ·
+[docs/architecture/streaming-architecture.md](docs/architecture/streaming-architecture.md).
 
 ### Endpoints
 
@@ -136,17 +136,25 @@ Test layout: `tests/contract/`, `tests/integration/`, `tests/fixtures/`. ANP mes
 
 ## Documentation
 
-| Topic | File |
-|---|---|
-| User guide | [docs/user-guide.md](docs/user-guide.md) |
-| ANP user guide (RU) | [docs/anp-user-guide-ru.md](docs/anp-user-guide-ru.md) |
-| Operations | [docs/operations.md](docs/operations.md) |
-| Contributing | [docs/contributing.md](docs/contributing.md) |
-| Protocol compatibility | [docs/protocol-compatibility.md](docs/protocol-compatibility.md) |
-| Streaming wiring | [docs/reliable-task-stream-wiring.md](docs/reliable-task-stream-wiring.md) |
-| ADRs | [docs/adr/](docs/adr/) |
-| JSON schemas | [docs/schemas/](docs/schemas/) |
-| A2A protocol strategy 2026 | **EN** [summary](docs/A2A-protocol-strategy-2026-en.summary.md) · **RU** [summary](docs/A2A-protocol-strategy-2026-ru.summary.md) · **UA** [summary](docs/A2A-protocol-strategy-2026-uk.summary.md) |
+Start with the [documentation index](docs/README.md). Layout: `guides/` (how-to),
+`architecture/` (design narrative + diagrams), `specs/` (normative specifications),
+`strategy/` (protocol strategy and roadmap), `adr/`, `schemas/`, `dev/` (technical debt).
+
+| Topic | EN | RU | UA |
+|---|---|---|---|
+| User guide | [guides/user-guide.md](docs/guides/user-guide.md) | [→](docs/guides/user-guide-ru.md) | — |
+| ANP user guide | [guides/anp-user-guide.md](docs/guides/anp-user-guide.md) | [→](docs/guides/anp-user-guide-ru.md) | [→](docs/guides/anp-user-guide-uk.md) |
+| Operations | [guides/operations.md](docs/guides/operations.md) | [→](docs/guides/operations-ru.md) | — |
+| Contributing | [guides/contributing.md](docs/guides/contributing.md) | [→](docs/guides/contributing-ru.md) | — |
+| Local setup | [guides/LOCAL_AGENT_REPO_SETUP.md](docs/guides/LOCAL_AGENT_REPO_SETUP.md) | [→](docs/guides/LOCAL_AGENT_REPO_SETUP-ru.md) | — |
+| Architecture | [architecture/architecture.md](docs/architecture/architecture.md) | [→](docs/architecture/architecture-ru.md) | — |
+| Canonical architecture | [architecture/agent-connector-canonical-architecture.md](docs/architecture/agent-connector-canonical-architecture.md) | [→](docs/architecture/agent-connector-canonical-architecture-ru.md) | — |
+| Streaming | [architecture/streaming-architecture.md](docs/architecture/streaming-architecture.md) | [→](docs/architecture/streaming-architecture-ru.md) | — |
+| MCP driver spec | [specs/driver-mcp-spec.md](docs/specs/driver-mcp-spec.md) | [→](docs/specs/driver-mcp-spec-ru.md) | — |
+| A2A dialects spec | [specs/SPEC-a2a-dialects-gateway-adapter.md](docs/specs/SPEC-a2a-dialects-gateway-adapter.md) | [→](docs/specs/SPEC-a2a-dialects-gateway-adapter-ru.md) | — |
+| A2A protocol strategy 2026 | [strategy/A2A-protocol-strategy-2026.md](docs/strategy/A2A-protocol-strategy-2026.md) · [summary](docs/strategy/A2A-protocol-strategy-2026.summary.md) | [→](docs/strategy/A2A-protocol-strategy-2026-ru.md) | [→](docs/strategy/A2A-protocol-strategy-2026-uk.md) |
+| Technical debt | [dev/TECH_DEBT.md](docs/dev/TECH_DEBT.md) | [→](docs/dev/TECH_DEBT-ru.md) | — |
+| ADRs · JSON schemas | [adr/](docs/adr/) · [schemas/](docs/schemas/) | — | — |
 
 Design specs, review comments and other working material are deliberately **not** in the
 repository: they live locally under `docs/design/` and `docs/marketing/`, both ignored via

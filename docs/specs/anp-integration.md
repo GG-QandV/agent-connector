@@ -71,7 +71,7 @@ agents:
 | `reconnect_attempts` | no | `8` | Max reconnect attempts before giving up |
 | `allow_insecure_dev` | no | `false` | Must be `true` to use `insecure_dev` trust policy |
 
-See `docs/anp-security-trust-policy.md` for trust policy semantics and security implications.
+See `docs/specs/anp-security-trust-policy.md` for trust policy semantics and security implications.
 
 ### Validation rules
 
@@ -142,9 +142,9 @@ When `adapterd` connects to an ANP peer:
 
 ## 10. Cross-references
 
-- `docs/anp-p0-integration-spec.md` — overall ANP integration roadmap
-- `docs/anp-batch2-profile-driver-spec.md` — Batch 2 profile driver spec (reference implementation)
-- `docs/anp-security-trust-policy.md` — trust policy semantics, security model
+- `docs/specs/anp-p0-integration-spec.md` — overall ANP integration roadmap
+- `docs/specs/anp-batch2-profile-driver-spec.md` — Batch 2 profile driver spec (reference implementation)
+- `docs/specs/anp-security-trust-policy.md` — trust policy semantics, security model
 - `docs/anp-driver-tz-revised.md` — error taxonomy and troubleshooting
-- `docs/protocol-integrations-roadmap.md` — protocol integration overview
-- `docs/protocol-compatibility.md` — protocol compatibility matrix
+- `docs/strategy/protocol-integrations-roadmap.md` — protocol integration overview
+- `docs/architecture/protocol-compatibility.md` — protocol compatibility matrix

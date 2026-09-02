@@ -9,7 +9,7 @@
 //! In addition to the basic invoke/complete/cancel loop:
 //! - checking the server's MCP protocol version after `initialize`;
 //! - validating `request.input` against the stored `inputSchema` before `tools/call`
-//!   (security, docs/driver-mcp-spec.md §8).
+//!   (security, docs/specs/driver-mcp-spec.md §8).
 
 use adapter_core::{AgentDriver, CoreError, DriverCapabilities, DriverEvent};
 use adapter_model::{InvokeRequest, Part, PublicError, TaskId};

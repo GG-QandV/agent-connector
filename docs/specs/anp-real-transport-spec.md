@@ -2,7 +2,7 @@
 
 **Status:** ready for implementation.
 **Owner:** senior/agent, with architect review before merge.
-**Depends on:** `docs/anp-security-trust-policy.md` (binding), `docs/schemas/anp-task-v1.schema.json`, `crates/anp-transport` foundation (commit `ba83082`/`7d24f51`, schema-alignment fix `a48b12aa`).
+**Depends on:** `docs/specs/anp-security-trust-policy.md` (binding), `docs/schemas/anp-task-v1.schema.json`, `crates/anp-transport` foundation (commit `ba83082`/`7d24f51`, schema-alignment fix `a48b12aa`).
 **Blocked by:** none — the `FakeAnpTransport` InsecureDev expected-identity fix has already landed (commit `3a6fc2a` reported by agent; verify it is pushed and visible on GitHub before starting, since `RealAnpTransport` reuses the same expected-identity plumbing).
 
 ## 1. Why this doc instead of direct code push
@@ -27,9 +27,9 @@ url = { version = "2", optional = true }
 Rules:
 
 - `rev` must be the exact 40-char SHA above — never `branch = "master"`, never a bare `version`.
-- Do not add the `mls` feature (group E2EE is explicitly out of scope for P0 per `docs/anp-security-trust-policy.md` §4).
+- Do not add the `mls` feature (group E2EE is explicitly out of scope for P0 per `docs/specs/anp-security-trust-policy.md` §4).
 - `default-features = false` on `anp-sdk`, only `jwt-pem` + `network` enabled — this excludes MLS/openmls/rusqlite from the build.
-- After adding, run `cargo deny check` (or `cargo tree -p anp-transport --features anp` at minimum) and record the resulting dependency list in `docs/protocol-compatibility.md`.
+- After adding, run `cargo deny check` (or `cargo tree -p anp-transport --features anp` at minimum) and record the resulting dependency list in `docs/architecture/protocol-compatibility.md`.
 - `cargo check -p anp-transport` (no features) must still succeed with zero new dependencies pulled in — this proves the feature gate is real, not decorative.
 - `cargo check -p anp-transport --features anp` must succeed and pull in `anp-sdk`.
 
@@ -44,11 +44,11 @@ mod real;
 pub use real::RealAnpTransport;
 ```
 
-This is the only change to `lib.rs` — a two-line, additive, feature-gated `mod`/`pub use`, matching the same low-risk wiring pattern used for `ReliableTaskStream` (`docs/reliable-task-stream-wiring.md`). Do not touch any other part of `lib.rs`.
+This is the only change to `lib.rs` — a two-line, additive, feature-gated `mod`/`pub use`, matching the same low-risk wiring pattern used for `ReliableTaskStream` (`docs/architecture/reliable-task-stream-wiring.md`). Do not touch any other part of `lib.rs`.
 
 `RealAnpTransport` must implement the exact same `AnpTransport` trait that `FakeAnpTransport` already implements (find the trait definition in `crates/anp-transport/src/transport.rs` — read it directly, do not guess the signature). Every method `FakeAnpTransport` implements, `RealAnpTransport` implements with real behavior; do not add or remove trait methods.
 
-## 4. Identity verification (must follow `docs/anp-security-trust-policy.md` §2 exactly)
+## 4. Identity verification (must follow `docs/specs/anp-security-trust-policy.md` §2 exactly)
 
 Implement as a private helper used by `RealAnpTransport::connect(...)`, in this exact order — do not reorder or skip steps:
 
@@ -148,10 +148,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 - [ ] `anp-sdk` pinned by exact SHA, `anp` feature added, default build unaffected.
 - [ ] `RealAnpTransport` implements the existing `AnpTransport` trait with no signature changes.
-- [ ] Identity verification follows `docs/anp-security-trust-policy.md` §2 step-by-step, no shortcuts.
+- [ ] Identity verification follows `docs/specs/anp-security-trust-policy.md` §2 step-by-step, no shortcuts.
 - [ ] `InsecureDev` requires explicit expected identity in `RealAnpTransport` too (consistent with the `FakeAnpTransport` fix in `3a6fc2a`).
 - [ ] All outbound requests are signed; no private key or raw signature ever logged.
 - [ ] Capability/negotiation reuses existing `NegotiatedProfile`/TTL model, no duplicate logic.
 - [ ] Local signed peer fixture exists and integration tests pass under `--ignored`.
-- [ ] `docs/protocol-compatibility.md` updated with the pinned SDK revision, enabled features, and dependency tree summary.
+- [ ] `docs/architecture/protocol-compatibility.md` updated with the pinned SDK revision, enabled features, and dependency tree summary.
 - [ ] All commands in §9 green.

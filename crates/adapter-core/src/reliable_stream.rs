@@ -14,7 +14,7 @@
 //!
 //! This module is protocol-neutral (no A2A/ACP/ANP dependency). Protocol
 //! mappers should replace direct `TaskSubscription`/`broadcast::Receiver`
-//! consumption with this type; see `docs/reliable-task-stream-wiring.md` for
+//! consumption with this type; see `docs/architecture/reliable-task-stream-wiring.md` for
 //! the two-line wiring needed in `lib.rs`.
 
 use std::collections::{BTreeMap, VecDeque};

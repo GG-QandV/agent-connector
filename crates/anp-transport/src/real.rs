@@ -2,7 +2,7 @@
 //!
 //! **Feature-gated** behind `anp`. Implements [`AnpTransport`] with real
 //! HTTP calls, DID resolution, and HTTP Message Signatures per
-//! `docs/anp-security-trust-policy.md`.
+//! `docs/specs/anp-security-trust-policy.md`.
 
 use async_trait::async_trait;
 use chrono::{Duration as ChronoDuration, Utc};
@@ -19,7 +19,7 @@ use crate::transport::AnpTransport;
 
 /// Trust policy for outbound ANP connections.
 ///
-/// Mirrors `docs/anp-security-trust-policy.md` §1.
+/// Mirrors `docs/specs/anp-security-trust-policy.md` §1.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustPolicy {
     /// Default production: pinned DID, resolved endpoint must match.

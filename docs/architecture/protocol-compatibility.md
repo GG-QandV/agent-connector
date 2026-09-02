@@ -99,8 +99,8 @@ not Core/stores/drivers.
 ## A2A dialect strategy (2026)
 
 Protocol strategy for both products (gateway + adapter) is documented in
-`docs/A2A-protocol-strategy-2026.md` (EN/UK/RU versions; `.summary.md` —
-short summaries; unified spec — `docs/SPEC-a2a-dialects-gateway-adapter.md`):
+`docs/strategy/A2A-protocol-strategy-2026.md` (EN/UK/RU versions; `.summary.md` —
+short summaries; unified spec — `docs/specs/SPEC-a2a-dialects-gateway-adapter.md`):
 
 1. **Base — A2A SDK (v1.0, ProtoJSON):** `SendMessage`/`GetTask`/`CancelTask`.
 2. **Fallback — A2A Spec (pre-1.0):** `message/send`/`tasks/get` — compatibility

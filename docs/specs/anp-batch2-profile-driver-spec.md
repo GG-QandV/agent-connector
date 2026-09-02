@@ -2,7 +2,7 @@
 
 **Status:** ready for implementation, blocked on Batch 1 acceptance.
 **Branch:** `feat/anp-p0-foundation` (current HEAD `e15b0b1`).
-**Depends on:** `crates/anp-transport` with `RealAnpTransport` (real signing confirmed by report, verify directly before starting — see §0), `crates/protocol-anp-profile`, `crates/driver-anp-client` foundation (state machine, `NegotiatedProfile`/TTL), `docs/schemas/anp-task-v1.schema.json`, `docs/anp-security-trust-policy.md`.
+**Depends on:** `crates/anp-transport` with `RealAnpTransport` (real signing confirmed by report, verify directly before starting — see §0), `crates/protocol-anp-profile`, `crates/driver-anp-client` foundation (state machine, `NegotiatedProfile`/TTL), `docs/schemas/anp-task-v1.schema.json`, `docs/specs/anp-security-trust-policy.md`.
 
 ## 0. Mandatory pre-check before starting Batch 2
 
@@ -35,7 +35,7 @@ Wire `RealAnpTransport` into `driver-anp-client` so that, when a peer negotiates
 1. Replace `FakeAnpTransport` with `RealAnpTransport` in the driver's production construction path (config-driven), keeping `FakeAnpTransport` only for existing unit tests.
 2. Implement full `AgentDriver` methods (`invoke`, `cancel`, `provide_input`, `health`, `capabilities`) backed by the negotiated `agent-connector.anp-task.v1` profile, using `protocol-anp-profile`'s existing mapper — do not re-implement mapping logic in the driver.
 3. Implement the driver-side event stream loop consuming `task.progress` / `task.artifact` / `task.input_required` / `task.completed` / `task.failed` / `task.cancelled` from the transport and feeding them into `AdapterCore` via the existing `DriverEvent` → `CoreEvent` path.
-4. Implement reconnect behavior per `docs/anp-p0-integration-spec.md` §9: on disconnect after `Accepted`, attempt reconnect using the peer's `task.events(after_seq)` if the negotiated profile declares `resume: true`; otherwise surface `stream_unavailable` (retryable) without inventing false resume guarantees.
+4. Implement reconnect behavior per `docs/specs/anp-p0-integration-spec.md` §9: on disconnect after `Accepted`, attempt reconnect using the peer's `task.events(after_seq)` if the negotiated profile declares `resume: true`; otherwise surface `stream_unavailable` (retryable) without inventing false resume guarantees.
 5. Build one independent, profile-capable local test peer (see §4) — not a copy of the driver's own code, so the test actually exercises wire-level interoperability.
 6. Full E2E test suite (see §5) against that independent peer.
 
@@ -104,7 +104,7 @@ Mark all of these `#[ignore]` if they require starting the fixture peer as a sep
 
 ## 6. Observability
 
-Reuse the fields already defined in `docs/anp-security-trust-policy.md` §5 and `docs/anp-p0-integration-spec.md` §11 — do not add new telemetry fields without checking against the redaction rules there first. In particular, verify no test accidentally logs the fixture peer's private key or raw signature headers (the security policy's redaction rules apply to test code too, not just production).
+Reuse the fields already defined in `docs/specs/anp-security-trust-policy.md` §5 and `docs/specs/anp-p0-integration-spec.md` §11 — do not add new telemetry fields without checking against the redaction rules there first. In particular, verify no test accidentally logs the fixture peer's private key or raw signature headers (the security policy's redaction rules apply to test code too, not just production).
 
 ## 7. Checks before this PR is considered done
 
@@ -132,4 +132,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## 9. What happens after Batch 2
 
-Only after this is architect-reviewed and DoD is confirmed by direct file inspection (not report alone) does P0 move to: experimental config exposure in `adapterd`/`config/adapter.example.yaml` (`driver: anp`), `docs/anp-integration.md` user-facing docs, and dashboards/alerts per `docs/anp-p0-integration-spec.md` §12 Phase 5. None of that is part of Batch 2.
+Only after this is architect-reviewed and DoD is confirmed by direct file inspection (not report alone) does P0 move to: experimental config exposure in `adapterd`/`config/adapter.example.yaml` (`driver: anp`), `docs/specs/anp-integration.md` user-facing docs, and dashboards/alerts per `docs/specs/anp-p0-integration-spec.md` §12 Phase 5. None of that is part of Batch 2.

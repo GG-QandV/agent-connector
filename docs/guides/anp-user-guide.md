@@ -6,7 +6,7 @@
 **Status:** Experimental (P0). Merged into `main` in commit `f6330704c56b34e86593eeec13362fabb411a745`.
 **Disabled by default** — requires `--features anp` at build time.
 
-See [`docs/anp-integration.md`](../docs/anp-integration.md) in the repository for the full field reference and the diagnostics table. This guide walks through the same material step by step.
+See [`docs/specs/anp-integration.md`](../specs/anp-integration.md) in the repository for the full field reference and the diagnostics table. This guide walks through the same material step by step.
 
 ---
 
@@ -159,4 +159,4 @@ When `adapterd` connects to your ANP node, it goes through:
 - **No metrics yet.** Structured tracing fields exist, but there are no ANP-specific Prometheus/OTel counters at this stage.
 - **Treat this as a pilot integration.** Given the "no E2EE / no production key management / one node" limitations, do not route production-critical or sensitive workloads through an ANP agent until later phases close these gaps.
 
-For deeper protocol/security details see `docs/anp-security-trust-policy.md` and `docs/anp-p0-integration-spec.md`.
+For deeper protocol/security details see `docs/specs/anp-security-trust-policy.md` and `docs/specs/anp-p0-integration-spec.md`.

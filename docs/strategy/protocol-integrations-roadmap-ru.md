@@ -70,7 +70,7 @@ crates/protocol-anp-server       (inbound ANP endpoint; optional first release)
 - [ ] Добавить timeout, retry, idempotency key, cancellation propagation и error taxonomy.
 - [ ] Реализовать interop fixture с независимым ANP peer, не только mock SDK.
 - [ ] Тесты: invoke, duplicate idempotency, cancel, input-required, stream disconnect/resume, lagged recovery, terminal event.
-- [ ] Обновить `docs/protocol-compatibility.md` и добавить `docs/anp-integration.md`.
+- [ ] Обновить `docs/architecture/protocol-compatibility.md` и добавить `docs/specs/anp-integration.md`.
 
 ### Done definition
 

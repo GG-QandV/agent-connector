@@ -188,7 +188,7 @@ pub enum AgentTransportConfig {
         transport: McpTransportConfig,
         /// Explicit allowlist of tool names that must become skills. Empty =
         /// all tools of the server (not recommended for remote/public profile —
-        /// see the security section of docs/driver-mcp-spec.md).
+        /// see the security section of docs/specs/driver-mcp-spec.md).
         #[serde(default)]
         allowed_tools: Vec<String>,
         /// Timeout for discovery (tools/list) at startup.
@@ -405,7 +405,7 @@ impl Config {
             // MCP: allowed_tools is required outside the local profile. An empty
             // allowlist (allow all tools of the server) is acceptable only in
             // local/dev — symmetric to the rule "do not accept arbitrary external
-            // agent endpoints" (security section of docs/driver-mcp-spec.md).
+            // agent endpoints" (security section of docs/specs/driver-mcp-spec.md).
             if let AgentTransportConfig::Mcp { allowed_tools, .. } = &agent.transport {
                 if matches!(self.mode, Mode::Remote) && allowed_tools.is_empty() {
                     return Err(ConfigError::Validation(format!(

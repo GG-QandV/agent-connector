@@ -33,11 +33,11 @@ adapter-store-contract ← adapter-core
 
 Детальная архитектура и спеки хранятся в `docs/design/`:
 
-- [Рантайм: архитектура](design/rust-agent-adapter-architecture.md)
-- [Поcrate-спеки](design/universal-agent-adapter-module-specifications.md)
-- [Производственные NFR](design/universal-agent-adapter-production-nfr.md)
-- [Мультиагентная секция](design/agent-adapter-multi-agent-section.md)
-- [Пины A2A SDK](design/a2a-sdk-pinned-dependencies.toml)
+- `rust-agent-adapter-architecture.md` (Рантайм: архитектура)
+- `universal-agent-adapter-module-specifications.md` (Поcrate-спеки)
+- `universal-agent-adapter-production-nfr.md` (Производственные NFR)
+- `agent-adapter-multi-agent-section.md` (Мультиагентная секция)
+- `a2a-sdk-pinned-dependencies.toml` (Пины A2A SDK)
 
 ## Что реализовано
 
@@ -49,4 +49,4 @@ Postgres-миграции (`migration_guard` в `postgres-task-store-adapter`),
 MCP driver (включая hot-update skills при `tools/list_changed`).
 Не реализовано: `tests/integration` (пустые каталоги, только README),
 `tests/contract`/`tests/fixtures` — заготовки. Статусы — в
-[`operations.md`](operations.md) и [`protocol-compatibility.md`](protocol-compatibility.md).
+[`operations.md`](../guides/operations.md) и [`protocol-compatibility.md`](protocol-compatibility.md).

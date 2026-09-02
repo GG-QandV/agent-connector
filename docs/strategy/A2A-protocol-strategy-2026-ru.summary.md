@@ -31,4 +31,4 @@
 - **Полная стратегия (RU):** [A2A-protocol-strategy-2026.md](A2A-protocol-strategy-2026.md)
 - Версия EN: [A2A-protocol-strategy-2026.md](A2A-protocol-strategy-2026.md)
 - Версия UK: [A2A-protocol-strategy-2026-uk.md](A2A-protocol-strategy-2026-uk.md)
-- Унифицированное ТЗ (шлюз / адаптер / зонд): [SPEC-a2a-dialects-gateway-adapter.md](SPEC-a2a-dialects-gateway-adapter.md) (в репо шлюза)
+- Унифицированное ТЗ (шлюз / адаптер / зонд): [SPEC-a2a-dialects-gateway-adapter.md](../specs/SPEC-a2a-dialects-gateway-adapter.md) (в репо шлюза)

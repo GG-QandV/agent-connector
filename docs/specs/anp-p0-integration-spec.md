@@ -4,7 +4,7 @@
 
 ## 1. Decision gate
 
-`docs/protocol-integrations-roadmap.md` marks ANP as P0. However, the approved A2A strategy currently explicitly classifies ANP/W3C DID as a separate niche and **out of scope** for the A2A wire layer. This specification therefore does **not** add ANP as a third A2A dialect and does not change A2A SDK → Spec → ACP priority.
+`docs/strategy/protocol-integrations-roadmap.md` marks ANP as P0. However, the approved A2A strategy currently explicitly classifies ANP/W3C DID as a separate niche and **out of scope** for the A2A wire layer. This specification therefore does **not** add ANP as a third A2A dialect and does not change A2A SDK → Spec → ACP priority.
 
 ADR-ANP-001 must supersede that narrow out-of-scope decision only for an **optional open-web identity, discovery and secure peer transport profile**:
 
@@ -333,7 +333,7 @@ Metrics:
 - [ ] Write/approve ADR-ANP-001; resolve conflict with existing A2A strategy’s ANP out-of-scope statement.
 - [ ] Select one target ANP peer and one concrete interoperability scenario.
 - [ ] Review upstream `rust/Cargo.toml`, README, source API, license, release cadence and security advisories.
-- [ ] Record exact repository commit SHA, package name/version, Rust MSRV and license in `docs/protocol-compatibility.md`.
+- [ ] Record exact repository commit SHA, package name/version, Rust MSRV and license in `docs/architecture/protocol-compatibility.md`.
 - [ ] Verify upstream has the required binding for invoke/cancel/input/stream; if absent, constrain P0 to identity/discovery or defer driver implementation.
 - [ ] Run `cargo deny`, dependency audit, license review and secret scan on the pinned dependency graph.
 
@@ -384,8 +384,8 @@ Metrics:
 
 ### Phase 5 — Documentation and controlled release
 
-- [ ] Add `docs/anp-integration.md` derived from this specification.
-- [ ] Update `docs/protocol-compatibility.md` with upstream pin, supported ANP version/capabilities and known gaps.
+- [ ] Add `docs/specs/anp-integration.md` derived from this specification.
+- [ ] Update `docs/architecture/protocol-compatibility.md` with upstream pin, supported ANP version/capabilities and known gaps.
 - [ ] Update `config/adapter.example.yaml`, operations docs and threat model.
 - [ ] Publish feature as experimental; require explicit `driver: anp` configuration.
 - [ ] Add dashboards/alerts for identity failures, stream gaps and reconnect exhaustion.

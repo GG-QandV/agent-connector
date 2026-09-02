@@ -2,11 +2,11 @@
 
 **Status:** accepted
 **Date:** 2026-08-20
-**Supersedes (narrowly):** the ANP out-of-scope statement in `docs/A2A-protocol-strategy-2026.md` §7, only for the identity/discovery/secure-transport layer described below. A2A remains the sole task-delegation wire (SDK v1.0 base, Spec pre-1.0 fallback, ACP deep fallback); ANP is not added as a third A2A dialect.
+**Supersedes (narrowly):** the ANP out-of-scope statement in `docs/strategy/A2A-protocol-strategy-2026.md` §7, only for the identity/discovery/secure-transport layer described below. A2A remains the sole task-delegation wire (SDK v1.0 base, Spec pre-1.0 fallback, ACP deep fallback); ANP is not added as a third A2A dialect.
 
 ## Context
 
-`docs/protocol-integrations-roadmap.md` marks ANP as P0. Upstream research (`anp-phase3-upstream-research.md`, upstream `agent-network-protocol/AgentConnect` at commit `aaca169c3e5b051e48875b023b60364a1dd93022`) confirms:
+`docs/strategy/protocol-integrations-roadmap.md` marks ANP as P0. Upstream research (`anp-phase3-upstream-research.md`, upstream `agent-network-protocol/AgentConnect` at commit `aaca169c3e5b051e48875b023b60364a1dd93022`) confirms:
 
 - ANP provides DID/WBA identity, WNS discovery, HTTP Message Signatures, Direct E2EE, and a generic `direct.send`/`direct.incoming` JSON-RPC messaging binding with delivery-level idempotency keyed on `(sender_did, target.did, method, operation_id)`.
 - ANP defines **no** task lifecycle: no `invoke`/`status`/`cancel`/`provide_input`, no remote task ID, no event `seq`/cursor, no resumable stream, no terminal task states.
@@ -29,7 +29,7 @@ Integrate ANP as a two-layer stack inside `agent-connector`, connected in this f
 
 `agent-connector.anp-task.v1` is an application profile **owned by this repository**, transported as JSON payloads inside ANP `direct.send`/`direct.incoming`. It defines `task.invoke`, `task.accepted`, `task.get_status`, `task.cancel`, `task.input_required`, `task.provide_input`, `task.progress`, `task.artifact`, `task.events` (with `after_seq`), `task.completed`, `task.failed`, `task.cancelled`. `seq` is monotonic per task and durable.
 
-`AdapterCore` remains the sole owner of canonical `TaskId`, task state machine, durable `CoreEvent` history and `ReliableTaskStream` (ADR-adjacent: see `docs/reliable-task-stream-wiring.md`). Remote ANP task/message identifiers are correlation metadata only.
+`AdapterCore` remains the sole owner of canonical `TaskId`, task state machine, durable `CoreEvent` history and `ReliableTaskStream` (ADR-adjacent: see `docs/architecture/reliable-task-stream-wiring.md`). Remote ANP task/message identifiers are correlation metadata only.
 
 No peer is trusted without DID/key verification (no TOFU in production). A peer that does not negotiate `agent-connector.anp-task.v1` is still usable for generic ANP messaging, but the adapter never fabricates task lifecycle, cancellation or resumable-stream guarantees it cannot back with a real protocol contract.
 

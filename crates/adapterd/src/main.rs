@@ -164,7 +164,7 @@ impl Daemon {
                     // Graceful degradation: an agent failed to start (e.g. MCP
                     // discovery timeout) — log it and continue with the others.
                     // The whole process does not crash over one broken agent
-                    // (docs/driver-mcp-spec.md section 5 item 6).
+                    // (docs/specs/driver-mcp-spec.md section 5 item 6).
                     tracing::error!(
                         agent = %agent.id,
                         error = %error,

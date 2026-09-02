@@ -161,7 +161,7 @@ has been removed.
 - Architectural decisions (§3) are still recorded in an ADR before code —
   the simplified git process does not cancel the requirement to document major
   decisions in writing.
-- `docs/anp-security-trust-policy.md` and other binding documents remain
+- `docs/specs/anp-security-trust-policy.md` and other binding documents remain
   mandatory: the simplified git flow does not allow bypassing recorded
   security/trust decisions without a new ADR.
 

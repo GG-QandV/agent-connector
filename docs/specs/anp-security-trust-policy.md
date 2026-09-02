@@ -50,7 +50,7 @@ Failure at any step returns `anp_identity_untrusted` and is **non-retryable** wi
   - `CoreEvent`/`CoreCommand` payloads;
   - logs, tracing spans, or metrics labels;
   - test fixtures committed to the repository, except keys generated at test-run time and discarded (never checked in as static files).
-- Configuration holds only a **reference** to a secret (environment variable name, secret manager path). The reference format mirrors the existing `AuthConfig` pattern already used for bearer tokens (`docs/agent-connector-canonical-architecture.md` §"Security").
+- Configuration holds only a **reference** to a secret (environment variable name, secret manager path). The reference format mirrors the existing `AuthConfig` pattern already used for bearer tokens (`docs/architecture/agent-connector-canonical-architecture.md` §"Security").
 - Key rotation: on `anp_identity_untrusted` caused specifically by a stale key, the driver does not auto-retry with a different key; rotation requires an explicit config update and redeploy. Silent key-switching is not an acceptable driver behavior.
 
 ## 4. E2EE policy
@@ -61,7 +61,7 @@ Failure at any step returns `anp_identity_untrusted` and is **non-retryable** wi
 
 ## 5. Observability constraints (redaction rules)
 
-Permitted fields (from `docs/anp-p0-integration-spec.md` §11, restated here as binding):
+Permitted fields (from `docs/specs/anp-p0-integration-spec.md` §11, restated here as binding):
 
 ```text
 protocol="anp", local_task_id, remote_task_id_hash, peer_did_hash,

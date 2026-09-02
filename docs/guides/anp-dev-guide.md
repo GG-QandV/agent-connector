@@ -3,7 +3,7 @@
 **Audience:** engineers extending, debugging, or reviewing the ANP integration in `agent-connector`.
 **Status:** P0 complete, merged to `main` at `f6330704c56b34e86593eeec13362fabb411a745`.
 
-This guide covers the crate layout, key types, extension points, and how to run/extend the test suite. For the operator-facing config walkthrough, see `docs/anp-integration.md` / `anp-user-guide.md`.
+This guide covers the crate layout, key types, extension points, and how to run/extend the test suite. For the operator-facing config walkthrough, see `docs/specs/anp-integration.md` / `anp-user-guide.md`.
 
 ---
 
@@ -161,15 +161,15 @@ Likely next-phase work, based on the documented limitations:
 - **Key management** — vault/HSM integration would replace `private_key_env` with a pluggable `KeyProvider` source; the `KeyProvider` trait already exists in `real.rs` specifically to make this swap possible without touching the driver.
 - **Metrics** — no ANP-specific Prometheus/OTel counters yet; tracing spans exist as the foundation to build on.
 
-When picking up any of these, update `docs/anp-integration.md` §2 ("What this is not") and §7 ("Known limitations") in the same PR — that document is treated as a contract with operators, and letting it drift from reality was explicitly called out as a risk during the P0 sign-off.
+When picking up any of these, update `docs/specs/anp-integration.md` §2 ("What this is not") and §7 ("Known limitations") in the same PR — that document is treated as a contract with operators, and letting it drift from reality was explicitly called out as a risk during the P0 sign-off.
 
 ---
 
 ## 7. Reference documents
 
-- `docs/anp-p0-integration-spec.md` — overall roadmap and phase breakdown
-- `docs/anp-batch2-profile-driver-spec.md` — reference profile-driver design
-- `docs/anp-real-transport-spec.md` — real transport implementation spec
-- `docs/anp-phase5-release-readiness-spec.md` — Phase 5 DoD and security checklist (source of the sign-off items verified in this repo's PR #4 review)
-- `docs/anp-security-trust-policy.md` — binding trust policy semantics
-- `docs/protocol-compatibility.md` — cross-protocol compatibility matrix, SDK pin details
+- `docs/specs/anp-p0-integration-spec.md` — overall roadmap and phase breakdown
+- `docs/specs/anp-batch2-profile-driver-spec.md` — reference profile-driver design
+- `docs/specs/anp-real-transport-spec.md` — real transport implementation spec
+- `docs/specs/anp-phase5-release-readiness-spec.md` — Phase 5 DoD and security checklist (source of the sign-off items verified in this repo's PR #4 review)
+- `docs/specs/anp-security-trust-policy.md` — binding trust policy semantics
+- `docs/architecture/protocol-compatibility.md` — cross-protocol compatibility matrix, SDK pin details
