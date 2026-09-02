@@ -8,6 +8,35 @@ A release means: bump that single line, add an entry here, tag `vX.Y.Z`. The
 `.github/workflows/release.yml` builds the binaries and attaches them to the
 GitHub Release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.1]
+
+First generally-available release: versioned binaries are published for Linux, Windows
+and macOS (Apple Silicon, Intel, universal) on every tag, so the project moves out of the
+0.x line.
+
+### Added
+- Release workflow producing `adapterd` and `adapterctl` for four targets
+  (linux-x86_64, windows-x86_64, darwin-arm64, darwin-x86_64) plus a universal macOS
+  binary, each with a `.sha256` sidecar, attached to the GitHub Release.
+- CI workflow: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`
+  and `cargo test --workspace` on ubuntu, windows and macOS runners.
+- `README.md` rewritten from the actual tree (install options, crate map, driver matrix,
+  `adapterctl` surface, endpoints), `CHANGELOG.md`, documentation index `docs/README.md`.
+
+### Changed
+- Documentation layout: `docs/` split into `guides/`, `architecture/`, `specs/`,
+  `strategy/`, `dev/` (plus existing `adr/`, `schemas/`); all cross-links re-pointed.
+- Documentation is English-primary: the English file carries the plain name, translations
+  use the `-ru` / `-uk` suffix, each with a switcher line.
+- Code comments are English across the workspace (~960 lines in 52 files); runtime string
+  literals (protocol frames, log and assertion messages) were intentionally left as-is.
+- `TECH_DEBT.md` moved from the repository root into `docs/dev/`.
+
+### Removed
+- Working material left the repository and is git-ignored: `docs/design/`,
+  `docs/marketing/`, `docs/anp-p0-agent-report.md`. Deployment host details (IP, domain,
+  systemd unit name, local paths) were replaced with placeholders and scrubbed from history.
+
 ## [0.7.2]
 
 ### Added

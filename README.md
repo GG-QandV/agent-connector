@@ -4,7 +4,7 @@
 (stdio) and remote (HTTP/SSE/MCP/A2A/ACP) agents through one uniform task lifecycle with
 durable storage, idempotency, retention and protocol mappers.
 
-**Version:** 0.7.2 — release notes and asset checksums in [CHANGELOG.md](CHANGELOG.md) and
+**Version:** 1.0.1 — release notes and asset checksums in [CHANGELOG.md](CHANGELOG.md) and
 on the [releases page](https://github.com/GG-QandV/agent-connector/releases). The version
 lives once in the root `Cargo.toml` (`[workspace.package]`) and is inherited by all 21 crates
 via `version.workspace = true`.
@@ -18,7 +18,7 @@ Grab `adapterd` (and `adapterctl`) for your platform from the
 matching `.sha256`:
 
 ```bash
-sha256sum -c adapterd-v0.7.2-linux-x86_64.sha256
+sha256sum -c adapterd-v1.0.1-linux-x86_64.sha256
 ```
 
 TLS is `rustls` and SQLite is vendored through `sqlx`, so **no OpenSSL is required on any
@@ -127,7 +127,7 @@ refuses to run without `--confirm-docker`. Ready-made unit:
 
 ```bash
 ./scripts/check.sh                       # fmt + clippy (-D warnings) + tests
-cargo test --workspace                   # 244 tests at v0.7.2
+cargo test --workspace                   # 244 tests at v1.0.1
 cargo run -p adapterd -- adapter.yaml    # run locally
 ```
 
