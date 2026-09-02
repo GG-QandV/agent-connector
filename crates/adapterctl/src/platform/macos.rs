@@ -23,7 +23,6 @@ const SERVICE_LABEL: &str = "com.agent-connector.adapterd";
 const PLIST_PATH: &str = "/Library/LaunchDaemons/com.agent-connector.adapterd.plist";
 /// System UIDs 200-400 are reserved for service accounts on macOS.
 const SYSTEM_UID_RANGE: std::ops::RangeInclusive<u32> = 200..=400;
-const DEFAULT_SERVICE_ACCOUNT: &str = "_adapterd";
 
 impl PlatformServiceManager for Launchd {
     fn ensure_service_user(&self, name: &str) -> Result<(), PlatformError> {
@@ -233,7 +232,7 @@ fn render_plist(ctx: &ServiceContext) -> Result<String, PlatformError> {
 </dict>
 </plist>
 "#,
-        user = DEFAULT_SERVICE_ACCOUNT,
+        user = ctx.user,
         data_dir = data_dir,
     ))
 }
@@ -309,8 +308,31 @@ mod tests {
             env_file_path: Path::new("/opt/agent-connector/.env"),
             working_directory: Path::new("/opt/agent-connector"),
             data_directory: Path::new("/opt/agent-connector/data"),
-            user: DEFAULT_SERVICE_ACCOUNT,
+            user: "_adapterd",
         }
+    }
+
+    #[test]
+    fn plist_runs_as_the_account_the_installer_created() {
+        // Regression: the plist used to hardcode "_adapterd" while the installer created
+        // whatever `--user` said, so launchd got a UserName that did not exist.
+        let ctx = ServiceContext {
+            user: "svcadapter",
+            ..test_ctx()
+        };
+        let plist = render_plist(&ctx).unwrap();
+        let at = plist
+            .find("<key>UserName</key>")
+            .expect("plist must set UserName");
+        let window = &plist[at..(at + 120).min(plist.len())];
+        assert!(
+            window.contains("svcadapter"),
+            "plist must carry ctx.user, not a constant: {window}"
+        );
+        assert!(
+            !plist.contains("_adapterd"),
+            "stale default leaked into plist"
+        );
     }
 
     #[test]

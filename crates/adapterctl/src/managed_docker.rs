@@ -99,7 +99,7 @@ fn connect_internal() -> Result<Docker, PreflightError> {
     #[cfg(target_os = "windows")]
     {
         Docker::connect_with_named_pipe(
-            "npipe:////./pipe/docker_engine",
+            crate::platform::windows::docker_endpoint(),
             120,
             bollard::API_DEFAULT_VERSION,
         )

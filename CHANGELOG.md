@@ -8,6 +8,19 @@ A release means: bump that single line, add an entry here, tag `vX.Y.Z`. The
 `.github/workflows/release.yml` builds the binaries and attaches them to the
 GitHub Release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- macOS: the generated launchd plist hardcoded `UserName = _adapterd` while the installer
+  created (and chowned files to) the `--user` account, so launchd was pointed at an account
+  that does not exist. The plist now carries `ctx.user`, with a regression test.
+- Windows: the managed-Docker connector inlined its own `npipe:////./pipe/docker_engine`
+  literal instead of `docker_endpoint()`, so the single source of truth (and the test that
+  guards "npipe only, never TCP") was dead code. Now both share one definition.
+- CI: `clippy -D warnings` on Windows/macOS no longer trips on `ServiceContext.user` /
+  `working_directory`; they are gated with `cfg_attr(target_os = "windows", allow(dead_code))`
+  instead of a blanket `allow(dead_code)`, so a future Linux/macOS regression still warns.
+
 ## [1.0.1]
 
 First generally-available release: versioned binaries are published for Linux, Windows

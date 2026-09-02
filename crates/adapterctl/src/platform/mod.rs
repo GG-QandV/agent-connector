@@ -45,9 +45,15 @@ pub struct ServiceContext<'a> {
     #[allow(dead_code)]
     pub env_file_path: &'a Path,
     /// install-prefix (/opt/agent-connector), where files are copied to.
+    /// Read by the systemd and launchd layers; the Windows service manager has no
+    /// notion of a working directory, so the field is intentionally unused there.
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub working_directory: &'a Path,
     #[allow(dead_code)]
     pub data_directory: &'a Path,
+    /// Service account the unit runs as. systemd and launchd both consume it;
+    /// Windows runs under the `NT SERVICE\adapterd` virtual account instead.
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
     pub user: &'a str,
 }
 
