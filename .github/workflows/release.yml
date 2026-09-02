@@ -1,0 +1,120 @@
+name: release
+
+# Builds the two shipped binaries (adapterd, adapterctl) for Linux, Windows and
+# macOS (arm64 + Intel, the latter cross-compiled on the arm64 runner because
+# GitHub retired Intel macOS runners) and attaches them to the GitHub Release.
+# TLS is rustls and SQLite is vendored by sqlx, so no OpenSSL is needed on any host.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build and attach assets for, e.g. v0.7.2"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build ${{ matrix.slug }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            slug: linux-x86_64
+            exe: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            slug: windows-x86_64
+            exe: ".exe"
+          - os: macos-14
+            target: aarch64-apple-darwin
+            slug: darwin-arm64
+            exe: ""
+          - os: macos-14
+            target: x86_64-apple-darwin
+            slug: darwin-x86_64
+            exe: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build release binaries
+        run: cargo build --release --locked --target ${{ matrix.target }} -p adapterd -p adapterctl
+
+      - name: Resolve tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage assets + checksums
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for bin in adapterd adapterctl; do
+            src="target/${{ matrix.target }}/release/${bin}${{ matrix.exe }}"
+            test -f "$src" || { echo "нет $src"; exit 1; }
+            asset="${bin}-${TAG}-${{ matrix.slug }}${{ matrix.exe }}"
+            cp "$src" "$asset"
+            python3 -c "import hashlib,sys; p=sys.argv[1]; print(hashlib.sha256(open(p,'rb').read()).hexdigest() + '  ' + p)" "$asset" > "$asset.sha256"
+            ls -l "$asset"
+          done
+
+      - name: Create the release if it does not exist yet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+                 --title "$TAG" --notes "See CHANGELOG.md for release notes."
+
+      - name: Upload assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          shopt -s nullglob
+          gh release upload -R "$GITHUB_REPOSITORY" "$TAG" \
+            adapterd-* adapterctl-* --clobber
+
+  summary:
+    name: asset summary
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: List assets on the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${{ inputs.tag || github.ref_name }}"
+          echo "### Assets on \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets,name \
+            --jq '"release: \(.name)", (.assets[] | "- `\(.name)` — \(.size) bytes")' \
+            >> "$GITHUB_STEP_SUMMARY" || true
