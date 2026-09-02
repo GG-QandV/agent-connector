@@ -1,59 +1,61 @@
 # User Guide — agent-connector
 
-Руководство для оператора/пользователя adapterd: установка, конфигурация,
-управление службой и ежедневная эксплуатация.
+> **Language:** English · [Русская версия](user-guide-ru.md)
 
-## 1. Что это
+Guide for the operator/user of adapterd: installation, configuration,
+service management, and day-to-day operation.
 
-`agent-connector` — слой, который приводит разных агентов к единому жизненному
-циклу задач: локальные (stdio), удалённые (HTTP/SSE) и MCP-серверы. Снаружи
-daemon `adapterd` говорит на A2A (HTTP/JSON-RPC) и ACP (stdio), внутри единый
-`adapter-core` хранит задачи, идемпотентность и события.
+## 1. What this is
 
-Архитектура в двух словах:
+`agent-connector` is a layer that brings different agents into a single task
+lifecycle: local (stdio), remote (HTTP/SSE), and MCP servers. From the outside
+the `adapterd` daemon speaks A2A (HTTP/JSON-RPC) and ACP (stdio); inside, a
+unified `adapter-core` stores tasks, idempotency, and events.
+
+The architecture in a nutshell:
 
 ```
-клиент (A2A/ACP)
+client (A2A/ACP)
    │
    ▼
-adapterd ── adapter-core ── driver-stdio / driver-http-sse / driver-mcp ── агент
+adapterd ── adapter-core ── driver-stdio / driver-http-sse / driver-mcp ── agent
    │
    └── TaskStore (memory / sqlite / postgres)
 ```
 
-## 2. Установка
+## 2. Installation
 
-### Вариант A: через adapterctl (рекомендуется)
+### Option A: via adapterctl (recommended)
 
 ```bash
-# из корня репозитория (там же выполняется cargo build --release)
+# from the repository root (cargo build --release runs there too)
 sudo adapterctl install --storage sqlite --start
 ```
 
-`adapterctl install` сделает:
-1. соберёт `adapterd` в release;
-2. создаст служебного пользователя (`_adapterd` / `adapterd`);
-3. скопирует бинарь и запишет `adapter.yaml` + `.env` в install-prefix
-   (по умолчанию `/opt/agent-connector`; сменить — `--prefix`);
-4. зарегистрирует службу: systemd unit (Linux), LaunchDaemon (macOS),
+`adapterctl install` will:
+1. build `adapterd` in release mode;
+2. create a service user (`_adapterd` / `adapterd`);
+3. copy the binary and write `adapter.yaml` + `.env` into the install-prefix
+   (default `/opt/agent-connector`; change with `--prefix`);
+4. register the service: systemd unit (Linux), LaunchDaemon (macOS),
    Windows service (sc.exe);
-5. при `--start` — сразу запустит.
+5. with `--start` — launch it right away.
 
-Storage-профили (`--storage`):
-| Значение | Что происходит |
+Storage profiles (`--storage`):
+| Value | What happens |
 |---|---|
-| `sqlite` | файл БД в `data/` — ничего больше |
-| `existing-postgres` | вы указываете DSN (`--postgres-dsn`), installer проверяет `SELECT 1` |
-| `managed-docker-postgres` | installer сам поднимает изолированный Postgres-контейнер (требует `--confirm-docker`) |
-| `external-managed` | RDS/Neon/Supabase и т.п. (как existing, другое название) |
+| `sqlite` | DB file in `data/` — nothing else |
+| `existing-postgres` | you provide the DSN (`--postgres-dsn`), the installer checks `SELECT 1` |
+| `managed-docker-postgres` | the installer spins up an isolated Postgres container itself (requires `--confirm-docker`) |
+| `external-managed` | RDS/Neon/Supabase, etc. (same as existing, different name) |
 
-Пример установки с managed Docker Postgres:
+Example install with managed Docker Postgres:
 
 ```bash
 sudo adapterctl install --storage managed-docker-postgres --confirm-docker --start
 ```
 
-Пример с собственным Postgres:
+Example with your own Postgres:
 
 ```bash
 sudo adapterctl install --storage existing-postgres \
@@ -61,7 +63,7 @@ sudo adapterctl install --storage existing-postgres \
   --config ./adapter.yaml --start
 ```
 
-### Вариант B: вручную (dev / без root)
+### Option B: manually (dev / without root)
 
 ```bash
 cp config/adapter.example.yaml adapter.yaml
@@ -69,28 +71,28 @@ cargo build --release -p adapterd
 ./target/release/adapterd adapter.yaml
 ```
 
-Секреты (Postgres DSN, bearer-токены) — в `.env` рядом с конфигом:
-`adapterd` сам читает `.env` из той же директории при ручном запуске, а
-при службе это делает systemd (`EnvironmentFile=`) / launchd (через
-`ADAPTERD_ENV_FILE`).
+Secrets (Postgres DSN, bearer tokens) go into `.env` next to the config:
+`adapterd` reads `.env` from the same directory itself on manual runs, and
+when running as a service systemd (`EnvironmentFile=`) / launchd (via
+`ADAPTERD_ENV_FILE`) does it.
 
-## 3. Управление службой
+## 3. Managing the service
 
-| Команда | Действие |
+| Command | Action |
 |---|---|
-| `adapterctl start` | запустить службу |
-| `adapterctl stop` | остановить (регистрация службы сохраняется) |
-| `adapterctl restart` | перезапустить |
-| `adapterctl uninstall` | удалить службу (конфиг/`.env` тоже удаляются) |
-| `adapterctl uninstall --purge-data` | дополнительно удалить `data/` и managed Docker volume |
-| `adapterctl backup-postgres backup.sql` | pg_dump managed-Docker Postgres |
-| `adapterctl upgrade-postgres postgres:17.0-alpine` | сменить образ Postgres (обязательный backup перед) |
+| `adapterctl start` | start the service |
+| `adapterctl stop` | stop (service registration is kept) |
+| `adapterctl restart` | restart |
+| `adapterctl uninstall` | remove the service (config/`.env` are deleted too) |
+| `adapterctl uninstall --purge-data` | additionally delete `data/` and the managed Docker volume |
+| `adapterctl backup-postgres backup.sql` | pg_dump the managed-Docker Postgres |
+| `adapterctl upgrade-postgres postgres:17.0-alpine` | change the Postgres image (backup required beforehand) |
 
-Требуются root/sudo (или административные права на Windows).
+Requires root/sudo (or administrative rights on Windows).
 
-## 4. Конфигурация
+## 4. Configuration
 
-Базовый `adapter.yaml`:
+Base `adapter.yaml`:
 
 ```yaml
 mode: local              # local | remote
@@ -105,7 +107,7 @@ runtime:
 
 auth:
   bearer_tokens:
-    - token_env: ADAPTER_BEARER_TOKEN   # имя env-переменной, не сам токен!
+    - token_env: ADAPTER_BEARER_TOKEN   # name of the env var, not the token itself!
       caller_id: primary-client
       allowed_scopes: []
 
@@ -122,10 +124,10 @@ agents:
     command: ./agent
 ```
 
-### Агенты
+### Agents
 
-**stdio** — локальный subprocess, общается по UAIC/1 (по одной JSON-строке
-на stdin/stdout):
+**stdio** — local subprocess, speaks UAIC/1 (one JSON line at a time on
+stdin/stdout):
 
 ```yaml
 - id: local-agent
@@ -137,38 +139,38 @@ agents:
     SOME_VAR: value
 ```
 
-**http-sse** — удалённый агент по HTTP+SSE:
+**http-sse** — remote agent over HTTP+SSE:
 
 ```yaml
 - id: remote-agent
   driver: http-sse
   endpoint: https://agent.example.com
   token_env: AGENT_TOKEN      # optional
-  allow_http_development: false   # true только для http:// в dev
+  allow_http_development: false   # true only for http:// in dev
 ```
 
-**mcp** — подключение к MCP-серверу (stdio или HTTP):
+**mcp** — connection to an MCP server (stdio or HTTP):
 
 ```yaml
 - id: mcp-search
   driver: mcp
   mcp_transport: stdio        # stdio | http
   command: ./mcp-servers/search-server
-  allowed_tools: [web_search, fetch_page]   # allowlist: какие tools доступны
+  allowed_tools: [web_search, fetch_page]   # allowlist: which tools are exposed
   discovery_timeout_seconds: 10
 ```
 
-Важно про MCP:
-- `allowed_tools` — **обязателен в remote mode**. Пустой список разрешает
-  все tools сервера (допустимо только в local/dev).
-- Входные аргументы валидируются против `inputSchema` сервера до вызова.
-- Поддерживается версия MCP-протокола: 2024-11-05, 2025-03-26, 2025-06-18.
+Important about MCP:
+- `allowed_tools` is **required in remote mode**. An empty list allows
+  all of the server's tools (acceptable only in local/dev).
+- Input arguments are validated against the server's `inputSchema` before the call.
+- Supported MCP protocol versions: 2024-11-05, 2025-03-26, 2025-06-18.
 
-### Аутентификация
+### Authentication
 
-Пустая секция `auth:` — auth выключена (`AllowAllPolicy`). Для включения
-укажите имена env-переменных с bearer-токенами. Значение токена — только в
-`.env`, никогда в `adapter.yaml`:
+An empty `auth:` section disables auth (`AllowAllPolicy`). To enable it,
+provide the names of env vars holding bearer tokens. The token value goes only
+in `.env`, never in `adapter.yaml`:
 
 ```yaml
 auth:
@@ -182,56 +184,56 @@ auth:
 ADAPTER_BEARER_TOKEN=secret-token-value
 ```
 
-## 5. Запуск daemon
+## 5. Running the daemon
 
-Локально (dev):
+Locally (dev):
 
 ```bash
 export RUST_LOG=info
 cargo run -p adapterd -- adapter.yaml
 ```
 
-Как служба — `sudo systemctl start adapterd` / `launchctl kickstart -k
+As a service — `sudo systemctl start adapterd` / `launchctl kickstart -k
 system/com.agent-connector.adapterd` / `sc start adapterd`.
 
-Здоровье и готовность (A2A HTTP):
-- `GET /healthz` — процесс жив
-- `GET /readyz` — storage и registry готовы
+Health and readiness (A2A HTTP):
+- `GET /healthz` — process is alive
+- `GET /readyz` — storage and registry are ready
 
-## 6. Работа с задачами (A2A)
+## 6. Working with tasks (A2A)
 
-adapterd слушает HTTP (по умолчанию `0.0.0.0:8348`, сменить — env
-`ADAPTERD_LISTEN`). JSON-RPC методы: `tasks/send`, `tasks/get`,
-`tasks/cancel`, `session/update`, `message/send` — по A2A-спецификации.
+adapterd listens on HTTP (default `0.0.0.0:8348`, change via the
+`ADAPTERD_LISTEN` env var). JSON-RPC methods: `tasks/send`, `tasks/get`,
+`tasks/cancel`, `session/update`, `message/send` — per the A2A specification.
 
-Идемпотентность: один и тот же `idempotencyKey` не создаёт вторую задачу —
-возвращается существующая.
+Idempotency: the same `idempotencyKey` never creates a second task —
+the existing one is returned.
 
 ## 7. Postgres lifecycle (managed Docker)
 
-- Пароль генерируется при установке и живёт только в `.env`.
-- Контейнер/volume помечены ownership-лейблом — installer не тронет чужой
-  ресурс с таким же именем.
-- `upgrade-postgres` всегда делает backup ДО смены образа.
-- Volume **не** удаляется при `uninstall` без `--purge-data`.
+- The password is generated at install time and lives only in `.env`.
+- The container/volume are marked with an ownership label — the installer will
+  not touch a foreign resource with the same name.
+- `upgrade-postgres` always takes a backup BEFORE changing the image.
+- The volume is **not** deleted on `uninstall` without `--purge-data`.
 
 ## 8. Troubleshooting
 
-| Симптом | Что проверить |
+| Symptom | What to check |
 |---|---|
-| служба не стартует | `journalctl -u adapterd -e` (Linux), `sudo launchctl print system/com.agent-connector.adapterd` (macOS), Event Viewer (Windows) |
-| "environment variable is missing: X" | переменная не задана в `.env`/окружении |
-| "MCP endpoint must use https" | remote-mode требует https; для dev включите `allow_http_development` |
-| "unknown or disallowed MCP tool" | tool нет в `allowed_tools` или не объявлен сервером |
-| Postgres validation failed | DSN неверен; `SELECT 1` не проходит — проверьте доступность/пароль |
-| секреты не подхватились | `.env` рядом с конфигом; при службе — путь через `ADAPTERD_ENV_FILE` (macOS) |
-| no TTY available | non-interactive среда: передайте `--storage` явно |
+| service does not start | `journalctl -u adapterd -e` (Linux), `sudo launchctl print system/com.agent-connector.adapterd` (macOS), Event Viewer (Windows) |
+| "environment variable is missing: X" | variable not set in `.env`/environment |
+| "MCP endpoint must use https" | remote mode requires https; for dev enable `allow_http_development` |
+| "unknown or disallowed MCP tool" | tool is not in `allowed_tools` or not declared by the server |
+| Postgres validation failed | DSN is wrong; `SELECT 1` does not pass — check reachability/password |
+| secrets not picked up | `.env` must sit next to the config; as a service — set the path via `ADAPTERD_ENV_FILE` (macOS) |
+| no TTY available | non-interactive environment: pass `--storage` explicitly |
 
-## 9. Известные ограничения
+## 9. Known limitations
 
-- MCP hot-update skills при `tools/list_changed` — реализовано (ADR-0001 R1,
-  commit `625545b`), работает без restart агента.
-- MCP multi-turn (`input_required`) — не поддерживается (`provide_input`
-  возвращает ошибку).
-- MCP `prompts`/`resources` не маппятся в skills/context.
-- macOS-слой не имеет sandbox-exec изоляции (только Unix-права).
+- MCP hot-update of skills on `tools/list_changed` — implemented (ADR-0001 R1,
+  commit `625545b`), works without restarting the agent.
+- MCP multi-turn (`input_required`) — not supported (`provide_input`
+  returns an error).
+- MCP `prompts`/`resources` are not mapped into skills/context.
+- The macOS layer has no sandbox-exec isolation (Unix permissions only).

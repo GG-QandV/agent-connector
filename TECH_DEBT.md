@@ -1,28 +1,30 @@
 # TECH_DEBT
 
-## Открытые
+> **Language:** English · [Русская версия](TECH_DEBT-ru.md)
 
-### 2026-08-17: ручной парсер SDK-wire вместо типизированного a2a::Task (пункт 2, ТЗ §2.4.3)
-- **Что**: `crates/driver-a2a-client/src/wire/sdk.rs::parse_task` парсит ответ вручную через `serde_json::Value`, хотя SDK предоставляет типизированные `a2a::Task`/`TaskState`/`Part` (`a2a/src/types.rs`).
-- **Почему осознанный отказ (не недоделка)**: крейт `a2a` (workspace dep, pinned `02ee560`) — **v0.3.0, pre-1.0**, без `#[non_exhaustive]` ни на одном типе, в `types.rs` всего 3 коммита. SDK может без предупреждения добавить вариант enum или обязательное поле (например у `Task.context_id` нет `#[serde(default)]`) — типизированный парсер тогда ломается целиком, ручной — нет.
-- **Impact**: low (рабочий код, покрыт тестами); риск — расхождение с форматом при будущих версиях SDK.
-- **Триггер закрытия**: новая версия SDK → перейти на `a2a::Task` в `sdk.rs` (проверить `context_id` и `#[non_exhaustive]` в новых версиях).
+## Open
 
-### 2026-08-17: detect_from_agent_card нефункционален (пункт 3, ТЗ §3.2 п.4 / DoD §3.5)
-- **Что**: `crates/driver-a2a-client/src/dialect_probe.rs::detect_from_agent_card` всегда возвращает `None`. Канал отменён владельцем (решение от 2026-08-17): маппинг `protocolVersion` → wire-диалект семантически ошибочен (версия протокола ≠ выбор wire-реализации). Ключевое определение диалекта — зонд (`probe_wire_format`), он корректен. Порядок `card → probe` в `resolve_auto_wire()` сохранён как точка расширения.
-- **Почему**: спека AgentCard не содержит поля, надёжно отличающего wire-реализацию.
-- **Impact**: none (карточка не участвует в резолюции, зонд всё решает корректно).
-- **Триггер закрытия**: новая версия спеки AgentCard с полем, различающим wire-реализацию → реализовать детект в `detect_from_agent_card`, порядок в `resolve_auto_wire()` уже готов.
+### 2026-08-17: hand-written SDK-wire parser instead of a typed a2a::Task (item 2, spec §2.4.3)
+- **What**: `crates/driver-a2a-client/src/wire/sdk.rs::parse_task` parses the response by hand via `serde_json::Value`, although the SDK provides typed `a2a::Task`/`TaskState`/`Part` (`a2a/src/types.rs`).
+- **Why a deliberate trade-off (not unfinished work)**: the `a2a` crate (workspace dep, pinned `02ee560`) is **v0.3.0, pre-1.0**, with no `#[non_exhaustive]` on any type and only 3 commits in `types.rs`. The SDK may add an enum variant or a mandatory field without warning (e.g. `Task.context_id` has no `#[serde(default)]`) — a typed parser would then break entirely, a hand-written one would not.
+- **Impact**: low (working code, covered by tests); the risk is divergence from the wire format in future SDK versions.
+- **Closing trigger**: a new SDK version → switch to `a2a::Task` in `sdk.rs` (check `context_id` and `#[non_exhaustive]` in the new versions).
 
-## Закрыто
+### 2026-08-17: detect_from_agent_card is non-functional (item 3, spec §3.2 item 4 / DoD §3.5)
+- **What**: `crates/driver-a2a-client/src/dialect_probe.rs::detect_from_agent_card` always returns `None`. The channel was cancelled by the owner (decision of 2026-08-17): mapping `protocolVersion` → wire dialect is semantically wrong (protocol version ≠ wire-implementation choice). The key dialect determinant is the probe (`probe_wire_format`), and it is correct. The `card → probe` order in `resolve_auto_wire()` is kept as an extension point.
+- **Why**: the AgentCard spec contains no field that reliably distinguishes the wire implementation.
+- **Impact**: none (the card does not participate in resolution; the probe decides everything correctly).
+- **Closing trigger**: a new AgentCard spec version with a field that distinguishes the wire implementation → implement detection in `detect_from_agent_card`, the order in `resolve_auto_wire()` is already ready.
 
-### 2026-08-17: живой E2E spec/auto через шлюз → hermes (ТЗ §2.6 п.4)
-- **Закрыто**: `crates/driver-a2a-client/tests/e2e_live.rs` (ignored-по-умолчанию): spec-wire invoke → Completed («E2E_OK»), auto-wire зонд на реальном шлюзе → Completed («E2E_AUTO»), smoke с bounded timeout. Проверено живьём: 3 passed. Запуск: `cargo test -p driver-a2a-client --test e2e_live -- --ignored --nocapture`.
-- **SDK-ветка закрыта** (коммит `9d057a5`): driver (sdk) → adapterd (SDK-сервер) → A2aClient-агент (spec) → шлюз → hermes, Completed «SDK_OK». Попутно исправлен sdk-wire парсер (конкатенация всех status.message.parts, регрессия-тест). 4/4 live passed.
-- **Инфраструктура E2E** (не в репо): шлюз `/tmp/gateway-e2e/config.yaml` (hermes-main = `hermes acp`, токен `t-e2e-001`, порт 8348), adapterd `/tmp/adapter-e2e-sdk.yaml` (агент a2a-client spec на шлюз, порт 8349, `E2E_GW_TOKEN=t-e2e-001`).
+## Resolved
 
-### 2026-08-17: коды ошибок DriverEvent не соответствовали ТЗ §2.5
-- **Закрыто**: `a2a_task_failed` → `a2a_remote_error` (task Failed/Rejected); `a2a_call_failed` разделён через `send_error_to_a2a_code` на `a2a_no_task` (нет result/task) и `a2a_remote_error` (прочее). 4 теста фиксируют маппинг. Коммит `9166c52`.
+### 2026-08-17: live E2E spec/auto through the gateway → hermes (spec §2.6 item 4)
+- **Resolved**: `crates/driver-a2a-client/tests/e2e_live.rs` (ignored by default): spec-wire invoke → Completed ("E2E_OK"), auto-wire probe against the real gateway → Completed ("E2E_AUTO"), smoke with a bounded timeout. Verified live: 3 passed. Run: `cargo test -p driver-a2a-client --test e2e_live -- --ignored --nocapture`.
+- **SDK branch resolved** (commit `9d057a5`): driver (sdk) → adapterd (SDK server) → A2aClient agent (spec) → gateway → hermes, Completed "SDK_OK". Along the way, the sdk-wire parser was fixed (concatenation of all status.message.parts, regression test). 4/4 live passed.
+- **E2E infrastructure** (not in the repo): gateway `/tmp/gateway-e2e/config.yaml` (hermes-main = `hermes acp`, token `t-e2e-001`, port 8348), adapterd `/tmp/adapter-e2e-sdk.yaml` (agent a2a-client spec to the gateway, port 8349, `E2E_GW_TOKEN=t-e2e-001`).
 
-### 2026-08-17: дефекты распознавания диалекта D1–D4
-- **Закрыто** (коммит `9ba5bb9`): D1 — зонд распознаёт `-32601` (стандарт JSON-RPC) и нормализованный текст «method not found» (три варианта формулировки); D2 — честный `None` для AgentCard (см. открытый пункт выше); D3 — one-shot retry при MethodNotFound на реальном вызове (полная инвалидация кэша OnceCell — TODO); D4 — интеграционный тест восстановления.
+### 2026-08-17: DriverEvent error codes did not match spec §2.5
+- **Resolved**: `a2a_task_failed` → `a2a_remote_error` (task Failed/Rejected); `a2a_call_failed` was split via `send_error_to_a2a_code` into `a2a_no_task` (no result/task) and `a2a_remote_error` (everything else). 4 tests pin the mapping. Commit `9166c52`.
+
+### 2026-08-17: dialect recognition defects D1–D4
+- **Resolved** (commit `9ba5bb9`): D1 — the probe recognizes `-32601` (standard JSON-RPC) and normalized "method not found" text (three wording variants); D2 — an honest `None` for AgentCard (see the open item above); D3 — one-shot retry on MethodNotFound during a real call (full invalidation of the OnceCell cache — TODO); D4 — an integration test for recovery.

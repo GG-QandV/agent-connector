@@ -1,22 +1,24 @@
-# Инструкция локальному агенту: структура ACP-A2A adapter
+# Instructions for a local agent: ACP-A2A adapter structure
 
-## Цель
+> **Language:** English · [Русская версия](LOCAL_AGENT_REPO_SETUP-ru.md)
 
-Развернуть gateway в существующем репозитории, сохранив `adapter/` самостоятельным Rust workspace. Пока **не выделять** его в отдельный Git-репозиторий: граница уже выражена папкой и Cargo workspace, а выделение имеет смысл после появления независимых релизов, CI и ownership.
+## Purpose
 
-## Исходная папка
+Deploy the gateway in an existing repository, keeping `adapter/` a standalone Rust workspace. For now, **do not extract** it into a separate Git repository: the boundary is already expressed by the folder and the Cargo workspace, and extraction makes sense once independent releases, CI, and ownership appear.
+
+## Source folder
 
 ```text
 $HOME/projects/AGENTS/ACP-A2A_gateway/adapter/
 ```
 
-Работать только внутри этой директории. Не изменять родительский репозиторий без отдельной задачи.
+Work only inside this directory. Do not modify the parent repository without a separate task.
 
-## Требуемая структура
+## Required structure
 
 ```text
 adapter/
-├── Cargo.toml                    # workspace root; только members/dependency versions
+├── Cargo.toml                    # workspace root; only members/dependency versions
 ├── Cargo.lock
 ├── rust-toolchain.toml
 ├── README.md
@@ -54,33 +56,33 @@ adapter/
     └── systemd/adapterd.service
 ```
 
-## Правила зависимостей
+## Dependency rules
 
-- `adapter-model` не зависит ни от чего, кроме базовых сериализации/ID библиотек.
-- `adapter-store-contract` зависит от `adapter-model`.
-- `adapter-core` зависит только от `adapter-model` и `adapter-store-contract`; он не знает SQL, Docker, Axum, A2A SDK или ACP transport.
-- Каждый storage adapter зависит от `adapter-store-contract` и своего DB driver.
-- Protocol mappers зависят от `adapter-core` и соответствующего protocol SDK, но не от конкретных storage adapters.
-- `driver-*` реализуют driver trait из `adapter-core`.
-- Только `adapterd` связывает config, concrete storage, drivers, protocol servers и background cleanup.
-- Запрещены циклические зависимости и импорт concrete storage/driver в `adapter-core`.
+- `adapter-model` depends on nothing except basic serialization/ID libraries.
+- `adapter-store-contract` depends on `adapter-model`.
+- `adapter-core` depends only on `adapter-model` and `adapter-store-contract`; it knows nothing of SQL, Docker, Axum, the A2A SDK, or ACP transports.
+- Each storage adapter depends on `adapter-store-contract` and its own DB driver.
+- Protocol mappers depend on `adapter-core` and the corresponding protocol SDK, but not on concrete storage adapters.
+- `driver-*` implement the driver trait from `adapter-core`.
+- Only `adapterd` wires together config, concrete storage, drivers, protocol servers, and background cleanup.
+- Circular dependencies and importing concrete storage/drivers into `adapter-core` are forbidden.
 
-## Инициализация
+## Initialization
 
-1. Проверить, что установлен стабильный Rust (`rustup show active-toolchain`).
-2. В `adapter/` создать Cargo workspace с `resolver = "2"` и перечислить crates выше в `members`.
-3. Зафиксировать общие версии зависимостей через `[workspace.dependencies]`.
-4. Добавить локальные path dependencies между crates; не публиковать внутренние crates в crates.io.
-5. Создать `.gitignore` как минимум для `/target`, `/data`, `.env`, `*.db`, `*.db-wal`, `*.db-shm`.
-6. Положить образец конфигурации в `config/adapter.example.yaml`; секреты хранить только в env variables или локальном `.env`, никогда не коммитить.
-7. Запустить `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` и `cargo test --workspace`.
+1. Check that a stable Rust toolchain is installed (`rustup show active-toolchain`).
+2. In `adapter/`, create a Cargo workspace with `resolver = "2"` and list the crates above in `members`.
+3. Pin common dependency versions via `[workspace.dependencies]`.
+4. Add local path dependencies between crates; do not publish internal crates to crates.io.
+5. Create a `.gitignore` covering at least `/target`, `/data`, `.env`, `*.db`, `*.db-wal`, `*.db-shm`.
+6. Put the sample configuration in `config/adapter.example.yaml`; keep secrets only in environment variables or a local `.env`, never commit them.
+7. Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
 
-## Git-режим
+## Git mode
 
-- Если `ACP-A2A_gateway` уже Git-репозиторий, оставить `adapter/` обычной подпапкой и коммитить изменения в родительский repo.
-- Не создавать Git submodule и не выполнять `git init` внутри `adapter/` без решения владельца проекта.
-- Когда adapter будет иметь самостоятельные релизы, отдельный CI/CD, внешних пользователей и независимый owner, перенести папку с сохранением истории через `git filter-repo --path adapter/ --path-rename adapter/:` в новый repo.
+- If `ACP-A2A_gateway` is already a Git repository, keep `adapter/` as an ordinary subfolder and commit changes to the parent repo.
+- Do not create a Git submodule and do not run `git init` inside `adapter/` without a decision from the project owner.
+- Once the adapter has its own releases, separate CI/CD, external users, and an independent owner, move the folder into a new repo while preserving history via `git filter-repo --path adapter/ --path-rename adapter/:`.
 
 ## Definition of done
 
-Локальный агент должен оставить workspace, в котором `cargo test --workspace` проходит, `adapterd` стартует с `config/adapter.example.yaml`, а SQLite data directory создаётся локально без Docker. Docker Compose предназначен только для опционального Postgres profile.
+The local agent must leave a workspace in which `cargo test --workspace` passes, `adapterd` starts with `config/adapter.example.yaml`, and the SQLite data directory is created locally without Docker. Docker Compose is intended only for the optional Postgres profile.

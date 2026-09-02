@@ -1,0 +1,246 @@
+<mxfile host="Electron">
+  <diagram id="9ve4qhYPI2PSERCpN2Pn" name="Страница-1">
+    <mxGraphModel dx="2211.8" dy="658" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1259.8" pageHeight="1181.1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="proto" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#fff2cc;strokeColor=#d6b656;html=1;fontStyle=1;swimlaneFillColor=#FFFCF2;strokeWidth=1;fontSize=16;shadow=1;rounded=1;" value="Protocol Servers&lt;div&gt;(axum :8348)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="150" width="1200" x="-1229.8" y="250" as="geometry" />
+        </mxCell>
+        <mxCell id="a2a_server" parent="proto" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;protocol-a2a-server&lt;/b&gt;&lt;br&gt;JSON-RPC router&lt;br&gt;Agent Card endpoint&lt;br&gt;Bearer auth middleware" vertex="1">
+          <mxGeometry height="70" width="200" x="160" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="a2a_mapper" parent="proto" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;protocol-a2a-mapper&lt;/b&gt;&lt;br&gt;A2A ↔ Core DTO mapping" vertex="1">
+          <mxGeometry height="70" width="200" x="420" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="acp_mapper" parent="proto" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;protocol-acp-mapper&lt;/b&gt;&lt;br&gt;ACP ↔ Core DTO mapping" vertex="1">
+          <mxGeometry height="70" width="200" x="680" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="anp" parent="proto" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;anp-transport&lt;/b&gt;&lt;br&gt;+ protocol-anp-profile&lt;br&gt;ANP negotiation" vertex="1">
+          <mxGeometry height="70" width="200" x="940" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="core_layer" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#D5E8D4;strokeColor=#82b366;html=1;fontStyle=1;swimlaneFillColor=#F3FFF4;strokeWidth=1;fontSize=16;rounded=1;shadow=1;" value="Core Runtime&lt;div&gt;(adapter-core)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="170" width="1200" x="-1229.8" y="410" as="geometry" />
+        </mxCell>
+        <mxCell id="adapter_core" parent="core_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;strokeWidth=2;fontStyle=1;" value="&lt;b&gt;AdapterCore&lt;/b&gt;&lt;br&gt;dispatch() — invoke/cancel&lt;br&gt;provide_input/getStatus&lt;br&gt;Task lifecycle state machine" vertex="1">
+          <mxGeometry height="80" width="220" x="140" y="46.5" as="geometry" />
+        </mxCell>
+        <mxCell id="agent_registry" parent="core_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;AgentRegistry&lt;/b&gt;&lt;br&gt;DashMap&lt;AgentId, AgentState&gt;&lt;br&gt;Drivers + limits + skills" vertex="1">
+          <mxGeometry height="80" width="200" x="416.6" y="46.5" as="geometry" />
+        </mxCell>
+        <mxCell id="policy_engine" parent="core_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;PolicyEngine&lt;/b&gt;&lt;br&gt;BearerTokenPolicy&lt;br&gt;token → CallerId + scopes" vertex="1">
+          <mxGeometry height="80" width="220" x="690" y="46.5" as="geometry" />
+        </mxCell>
+        <mxCell id="concurrency" parent="core_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Concurrency Control&lt;/b&gt;&lt;br&gt;3-layer semaphore:&lt;br&gt;global → per-caller → per-agent" vertex="1">
+          <mxGeometry height="80" width="200" x="970" y="43.5" as="geometry" />
+        </mxCell>
+        <mxCell id="e_i1" edge="1" parent="core_layer" source="adapter_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;" target="agent_registry">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="390" y="90" />
+              <mxPoint x="390" y="90" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_i2" edge="1" parent="core_layer" source="adapter_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;" target="policy_engine">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="389.76" y="59.94" />
+              <mxPoint x="389.76" y="19.94" />
+              <mxPoint x="800" y="19.94" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_i3" edge="1" parent="core_layer" source="adapter_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;exitX=0.863;exitY=0.008;exitDx=0;exitDy=0;exitPerimeter=0;" target="concurrency">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="329.93" y="10" />
+              <mxPoint x="1070.02" y="10" />
+            </Array>
+            <mxPoint x="330.02" y="30" as="sourcePoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_p1" edge="1" parent="core_layer" source="a2a_server" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#CDA2BE;strokeWidth=2;" value="dispatch()">
+          <mxGeometry relative="1" x="-0.1515" y="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="209.8" y="-40" />
+              <mxPoint x="209.8" y="-40" />
+            </Array>
+            <mxPoint x="209.80000000000007" y="-50.77999999999997" as="sourcePoint" />
+            <mxPoint x="210" y="46.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="title" parent="1" style="text;html=1;fontSize=16;align=center;verticalAlign=middle;" value="&lt;b&gt;agent-connector - Architecture&lt;/b&gt;&lt;br&gt;Universal Agent Adapter Runtime v0.7.2" vertex="1">
+          <mxGeometry height="40" width="490" x="-879.8" y="40" as="geometry" />
+        </mxCell>
+        <mxCell id="ext" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#E6E6E6;strokeColor=#999;html=1;fontStyle=1;swimlaneFillColor=#F2F2F2;strokeWidth=1;fontSize=16;shadow=1;rounded=1;" value="External Clients" vertex="1">
+          <mxGeometry height="150" width="1200" x="-1229.8" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="a2a_client_ext" parent="ext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="A2A Client&#xa;(JSON-RPC 2.0,&#xa;SSE streaming)" vertex="1">
+          <mxGeometry height="55" width="180" x="160" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="acp_client_ext" parent="ext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="ACP Client&#xa;(JSON-RPC 2.0,&#xa;line-delimited)" vertex="1">
+          <mxGeometry height="55" width="180" x="400" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp_client_ext" parent="ext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="MCP Client&#xa;(tools/list, tools/call)" vertex="1">
+          <mxGeometry height="55" width="180" x="640" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="http_client_ext" parent="ext" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="HTTP/SSE Client&#xa;(UAIC/1 protocol)" vertex="1">
+          <mxGeometry height="55" width="180" x="880" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="e_c2" edge="1" parent="ext" source="acp_client_ext" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="490" y="120.06" />
+              <mxPoint x="780" y="120.06" />
+            </Array>
+            <mxPoint x="780" y="190" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="store_layer" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#e1d5e7;strokeColor=#9673a6;html=1;fontStyle=1;swimlaneFillColor=#F4EAF9;strokeWidth=2;movable=1;resizable=1;rotatable=1;deletable=1;editable=1;locked=0;connectable=1;aspect=fixed;flipH=0;legacyAnchorPoints=0;flipV=0;fontSize=16;shadow=1;rounded=1;align=center;" value="&lt;div style=&quot;line-height: 0%;&quot;&gt;&lt;h4&gt;&lt;font&gt;Storage&lt;/font&gt;&lt;/h4&gt;&lt;h4&gt;&lt;font&gt;(adapter-&lt;/font&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;store-&lt;/span&gt;&lt;/h4&gt;&lt;h4&gt;&lt;font&gt;contract trait)&lt;/font&gt;&lt;/h4&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="150" width="1200" x="-1229.8" y="590" as="geometry" />
+        </mxCell>
+        <mxCell id="store_trait" parent="store_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;strokeWidth=2;fontStyle=1;" value="&lt;b&gt;TaskStore&lt;/b&gt; (trait)&lt;br&gt;create_or_get_idempotent&lt;br&gt;append_event_and_transition&lt;br&gt;events_after / cleanup / lease" vertex="1">
+          <mxGeometry height="80" width="220" x="140" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="memory_store" parent="store_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;memory-task-store&lt;/b&gt;&lt;br&gt;In-memory (tests/demo)" vertex="1">
+          <mxGeometry height="80" width="200" x="440" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="sqlite_store" parent="store_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;sqlite-task-store&lt;/b&gt;&lt;br&gt;Single-node durable (default)" vertex="1">
+          <mxGeometry height="80" width="200" x="700" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="postgres_store" parent="store_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;postgres-task-store&lt;/b&gt;&lt;br&gt;Multi-instance (production)" vertex="1">
+          <mxGeometry height="80" width="200" x="960" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="driver_layer" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#fff0e6;strokeColor=#d79b00;html=1;fontStyle=1;swimlaneFillColor=#FFFAF4;strokeWidth=2;whiteSpace=wrap;fontSize=16;shadow=1;rounded=1;" value="&lt;div style=&quot;line-height: 110%;&quot;&gt;Drivers (Agent Backends — Arc)&lt;/div&gt;" vertex="1">
+          <mxGeometry height="160" width="1200" x="-1229.8" y="750" as="geometry" />
+        </mxCell>
+        <mxCell id="driver_trait" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;strokeWidth=2;fontStyle=1;" value="&lt;b&gt;AgentDriver&lt;/b&gt; (trait)&lt;br&gt;invoke() → Receiver&lt;DriverEvent&gt;&lt;br&gt;cancel() / provide_input() / health()" vertex="1">
+          <mxGeometry height="80" width="240" x="140" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_stdio" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-stdio&lt;/b&gt;&lt;br&gt;NDJSON subprocess" vertex="1">
+          <mxGeometry height="50" width="150" x="444" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_http" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-http-sse&lt;/b&gt;&lt;br&gt;HTTP + SSE streaming" vertex="1">
+          <mxGeometry height="50" width="150" x="444" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_mcp" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-mcp&lt;/b&gt;&lt;br&gt;MCP client (rmcp 0.8.5)&lt;br&gt;tools/list + tools/call&lt;br&gt;hot-update on list_changed" vertex="1">
+          <mxGeometry height="70" width="180" x="616.6" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_a2a" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-a2a-client&lt;/b&gt;&lt;br&gt;A2A HTTP JSON-RPC&lt;br&gt;dialect probing" vertex="1">
+          <mxGeometry height="50" width="170" x="820" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_acp" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-acp-client&lt;/b&gt;&lt;br&gt;ACP stdio JSON-RPC" vertex="1">
+          <mxGeometry height="50" width="170" x="820" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="drv_anp" parent="driver_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff0e6;strokeColor=#d79b00;" value="&lt;b&gt;driver-anp-client&lt;/b&gt;&lt;br&gt;ANP transport" vertex="1">
+          <mxGeometry height="50" width="150" x="1010" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="bin_layer" parent="1" style="swimlane;horizontal=0;startSize=110;fillColor=#A9C4EB;strokeColor=#666666;html=1;fontStyle=1;swimlaneFillColor=#E3EDF5;strokeWidth=2;fontSize=16;shadow=1;rounded=1;" value="Binaries" vertex="1">
+          <mxGeometry height="130" width="1200" x="-1229.8" y="920" as="geometry" />
+        </mxCell>
+        <mxCell id="adapterd" parent="bin_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;strokeWidth=2;fontStyle=1;" value="&lt;b&gt;adapterd&lt;/b&gt;&lt;br&gt;Composition root / daemon&lt;br&gt;axum::serve(:8348)&lt;br&gt;retention cleanup loop" vertex="1">
+          <mxGeometry height="70" width="250" x="200" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="adapterctl" parent="bin_layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;adapterctl&lt;/b&gt;&lt;br&gt;CLI installer / service manager&lt;br&gt;install / restart / uninstall / purge" vertex="1">
+          <mxGeometry height="70" width="280" x="750" y="30" as="geometry" />
+        </mxCell>
+        <mxCell id="config_file" parent="bin_layer" style="shape=document;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;" value="adapter.yaml" vertex="1">
+          <mxGeometry height="60" width="120" x="550" y="35" as="geometry" />
+        </mxCell>
+        <mxCell id="e_c1" edge="1" parent="1" source="a2a_client_ext" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;" target="a2a_server">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-999.8" y="220" />
+              <mxPoint x="-999.8" y="220" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_c3" edge="1" parent="1" source="mcp_client_ext" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;dashed=1;strokeWidth=2;" target="a2a_server">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-499.8" y="220.03" />
+              <mxPoint x="-959.8" y="220.03" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_p2" edge="1" parent="1" source="a2a_mapper" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#CDA2BE;strokeWidth=2;" target="adapter_core" value="CoreCommand">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-709.78" y="370" />
+              <mxPoint x="-979.78" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_s1" edge="1" parent="1" source="adapter_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673a6;strokeWidth=2;" target="store_trait" value="Arc&lt;dyn TaskStore&gt;">
+          <mxGeometry relative="1" x="-0.2429" y="10" as="geometry">
+            <mxPoint y="1" as="offset" />
+            <Array as="points">
+              <mxPoint x="-1009.8" y="560" />
+              <mxPoint x="-1009.8" y="560" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_d1" edge="1" parent="1" source="adapter_core" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#97D077;strokeWidth=2;" target="driver_trait" value="Arc&lt;dyn AgentDriver&gt;">
+          <mxGeometry relative="1" x="-0.3307" y="-10" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-949.8" y="599.94" />
+              <mxPoint x="-830.04" y="599.94" />
+              <mxPoint x="-830.04" y="825" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_b1" edge="1" parent="1" source="adapterd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;strokeWidth=2;" target="adapter_core" value="build_core()">
+          <mxGeometry relative="1" x="-0.0837" y="-30" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-810.04" y="559.94" />
+              <mxPoint x="-899.8" y="559.94" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_b2" edge="1" parent="1" source="adapterd" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;" target="store_trait" value="build_store()">
+          <mxGeometry relative="1" x="-0.2326" y="-20" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-1099.78" y="985" />
+              <mxPoint x="-1099.78" y="760" />
+              <mxPoint x="-1019.78" y="760" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_b3" edge="1" parent="1" source="config_file" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;" target="adapterd" value="load()">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_mcp_reg" edge="1" parent="1" source="drv_mcp" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#d79b00;dashed=1;strokeWidth=2;" target="agent_registry" value="tools/list_changed → update_skills()">
+          <mxGeometry relative="1" x="-0.6829" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-569.78" y="488" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_c4" edge="1" parent="1" source="http_client_ext" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#666666;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" target="a2a_server">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-259.8" y="230.10000000000002" />
+              <mxPoint x="-919.8" y="230.10000000000002" />
+            </Array>
+            <mxPoint x="-969.8" y="280" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_p3" edge="1" parent="1" source="acp_mapper" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#CDA2BE;strokeWidth=2;entryX=0.688;entryY=0.035;entryDx=0;entryDy=0;entryPerimeter=0;" target="adapter_core" value="CoreCommand">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="-449.78000000000003" y="390" />
+              <mxPoint x="-938.4499999999999" y="390" />
+            </Array>
+            <mxPoint x="-939.8" y="445" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,33 +1,35 @@
-# Спека модуля `driver-mcp` — MCP client backend для agent-connector
+# `driver-mcp` module spec — MCP client backend for agent-connector
 
-## Обновление к предыдущему анализу
+> **Language:** English · [Русская версия](driver-mcp-spec-ru.md)
 
-Проверка спецификации MCP 2026-07-28 показала, что базовый протокол **богаче**, чем я предполагал ранее в этой сессии: он включает `notifications/progress` через `progressToken` [web:353][web:354], server-side `notifications/tools/list_changed` [web:341][web:354], и experimental `InputRequiredResult` для multi-turn tool calls [web:341]. Это означает `DriverCapabilities` для MCP backend не обязана быть "streaming: false, cancellation: false, provide_input: false" по умолчанию — способности зависят от того, что конкретный MCP-сервер реально объявляет при `initialize` capability negotiation, и это нужно проверять per-server, не считать общим правилом для всего MCP.
+## Update to the previous analysis
 
-Официальный Rust SDK — `rmcp` (crates.io, `github.com/modelcontextprotocol/rust-sdk`), поддерживает stdio/HTTP streaming/WebSocket, версия 0.8.0 на момент проверки, dev channel через git branch `main`. [web:351] Это рекомендуемая зависимость для `driver-mcp`, а не одна из альтернативных сторонних реализаций (`mcp_rust_sdk`, `mcpx`, `pmcp`), потому что она официальная и поддерживается организацией-держателем спецификации.
+Checking the MCP 2026-07-28 specification showed that the base protocol is **richer** than I assumed earlier in this session: it includes `notifications/progress` via `progressToken` [web:353][web:354], server-side `notifications/tools/list_changed` [web:341][web:354], and the experimental `InputRequiredResult` for multi-turn tool calls [web:341]. This means `DriverCapabilities` for the MCP backend does not have to default to "streaming: false, cancellation: false, provide_input: false" — the capabilities depend on what the specific MCP server actually declares during `initialize` capability negotiation, and this must be checked per-server rather than assumed as a blanket rule for all of MCP.
 
-## 1. Цель модуля
+The official Rust SDK is `rmcp` (crates.io, `github.com/modelcontextprotocol/rust-sdk`), supporting stdio/HTTP streaming/WebSocket, version 0.8.0 at the time of checking, with a dev channel via the git branch `main`. [web:351] It is the recommended dependency for `driver-mcp`, rather than one of the alternative third-party implementations (`mcp_rust_sdk`, `mcpx`, `pmcp`), because it is official and maintained by the organization that owns the specification.
 
-`driver-mcp` — новый crate в workspace `agent-connector`, реализующий существующий `AgentDriver` trait (см. `adapter-core`) поверх MCP client-соединения к внешнему MCP-серверу. Модуль транслирует MCP tools в ACP/A2A-совместимые skills, а MCP tool calls — в существующий `InvokeRequest → DriverEvent` контракт `AdapterCore`. Модуль не меняет `adapter-core`, `adapter-model` или протокольные mapper'ы — это чисто новый backend, симметричный `driver-stdio`/`driver-http-sse`.
+## 1. Module purpose
 
-## 2. Место в архитектуре
+`driver-mcp` is a new crate in the `agent-connector` workspace, implementing the existing `AgentDriver` trait (see `adapter-core`) on top of an MCP client connection to an external MCP server. The module translates MCP tools into ACP/A2A-compatible skills, and MCP tool calls into the existing `InvokeRequest → DriverEvent` contract of `AdapterCore`. The module does not change `adapter-core`, `adapter-model`, or the protocol mappers — it is purely a new backend, symmetric to `driver-stdio`/`driver-http-sse`.
+
+## 2. Place in the architecture
 
 ```text
                  A2A client / ACP client
-                          │
-                    adapter-core
-       task lifecycle | registry | policy | scheduler
-                          │
-              ┌───────────┼───────────────┐
-         driver-stdio  driver-http-sse  driver-mcp      ← новый модуль
-              │              │              │
-         local agent    remote agent    MCP server(s)
-                                        (rmcp client, stdio/HTTP/WS)
+                           │
+                     adapter-core
+        task lifecycle | registry | policy | scheduler
+                           │
+               ┌───────────┼───────────────┐
+          driver-stdio  driver-http-sse  driver-mcp      ← new module
+               │              │              │
+          local agent    remote agent    MCP server(s)
+                                         (rmcp client, stdio/HTTP/WS)
 ```
 
-`driver-mcp` зависит от `adapter-core` (для trait `AgentDriver`) и `adapter-model` (для DTO), плюс `rmcp` как MCP client SDK. Он не зависит от `protocol-a2a-*`/`protocol-acp-*` — модуль работает исключительно на уровне driver, ниже protocol layer.
+`driver-mcp` depends on `adapter-core` (for the `AgentDriver` trait) and `adapter-model` (for the DTOs), plus `rmcp` as the MCP client SDK. It does not depend on `protocol-a2a-*`/`protocol-acp-*` — the module works exclusively at the driver level, below the protocol layer.
 
-## 3. Зависимости
+## 3. Dependencies
 
 ```toml
 [dependencies]
@@ -41,26 +43,26 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 ```
 
-## 4. Конфигурация
+## 4. Configuration
 
-Новый вариант `AgentTransportConfig` в `adapterd-config` (см. `crates/adapterd/src/config.rs`), симметричный существующим `Stdio`/`HttpSse`:
+A new `AgentTransportConfig` variant in `adapterd-config` (see `crates/adapterd/src/config.rs`), symmetric to the existing `Stdio`/`HttpSse`:
 
 ```rust
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "driver", rename_all = "kebab-case")]
 pub enum AgentTransportConfig {
-    Stdio { /* существующее */ },
-    HttpSse { /* существующее */ },
+    Stdio { /* existing */ },
+    HttpSse { /* existing */ },
     Mcp {
-        /// Транспорт до самого MCP-сервера: как rmcp соединяется с ним.
+        /// Transport to the MCP server itself: how rmcp connects to it.
         #[serde(flatten)]
         transport: McpTransportConfig,
-        /// Явный allowlist tool names, которые должны стать skills. Пусто =
-        /// все tools сервера (не рекомендуется для remote/public profile —
-        /// см. раздел безопасности).
+        /// Explicit allowlist of tool names that should become skills. Empty =
+        /// all of the server's tools (not recommended for remote/public profile —
+        /// see the security section).
         #[serde(default)]
         allowed_tools: Vec<String>,
-        /// Таймаут на discovery (tools/list) при старте.
+        /// Timeout for discovery (tools/list) at startup.
         #[serde(default = "default_mcp_discovery_timeout")]
         discovery_timeout_seconds: u64,
     },
@@ -88,12 +90,12 @@ pub enum McpTransportConfig {
 fn default_mcp_discovery_timeout() -> u64 { 10 }
 ```
 
-Пример `adapter.yaml`:
+Example `adapter.yaml`:
 
 ```yaml
 agents:
   - id: search-mcp
-    skills: []                 # заполнится автоматически из allowed_tools при старте
+    skills: []                 # populated automatically from allowed_tools at startup
     driver: mcp
     mcp_transport: stdio
     command: ./mcp-servers/search-server
@@ -104,27 +106,27 @@ agents:
       default_timeout_seconds: 60
 ```
 
-`allowed_tools` — обязательный allowlist в remote/production profile. Пустой список (разрешить все tools сервера) допустим только в local/dev profile — это симметрично правилу для public demo из вашей памяти: "отвергать произвольные внешние agent endpoints", применённому здесь к tools вместо endpoints. [memory:1]
+`allowed_tools` is a mandatory allowlist in the remote/production profile. An empty list (allow all of the server's tools) is acceptable only in the local/dev profile — this is symmetric to the public-demo rule from your memory: "reject arbitrary external agent endpoints", applied here to tools instead of endpoints. [memory:1]
 
 ## 5. Discovery: MCP tools → skills
 
-При старте `McpDriver::new()`:
+At startup, `McpDriver::new()`:
 
-1. Устанавливает MCP-соединение через `rmcp` (stdio spawn или HTTP connect, в зависимости от `McpTransportConfig`).
-2. Выполняет `initialize` handshake, читает capability negotiation результат сервера (`tools`, `tools.listChanged`, поддержка `progressToken` и т.д. — сохраняется в `McpServerCapabilities` внутри driver).
-3. Вызывает `tools/list` (с пагинацией, если сервер её использует). [web:341]
-4. Фильтрует результат через `allowed_tools`, если задан; иначе берёт все.
-5. Каждый оставшийся tool превращается в skill: `skill_id = tool.name`, JSON schema tool'а сохраняется для последующей валидации input при `invoke()`.
-6. Если discovery не завершился в `discovery_timeout_seconds` — driver считается unhealthy, `RegisteredAgent` не регистрируется, `adapterd` логирует явную ошибку при старте (не паникует весь процесс, если это один из нескольких агентов — остальные продолжают регистрацию).
+1. Establishes the MCP connection via `rmcp` (stdio spawn or HTTP connect, depending on `McpTransportConfig`).
+2. Performs the `initialize` handshake and reads the server's capability negotiation result (`tools`, `tools.listChanged`, `progressToken` support, etc. — stored in `McpServerCapabilities` inside the driver).
+3. Calls `tools/list` (with pagination, if the server uses it). [web:341]
+4. Filters the result through `allowed_tools` if set; otherwise takes everything.
+5. Each remaining tool is turned into a skill: `skill_id = tool.name`; the tool's JSON schema is stored for later input validation in `invoke()`.
+6. If discovery does not complete within `discovery_timeout_seconds`, the driver is considered unhealthy, the `RegisteredAgent` is not registered, and `adapterd` logs an explicit error at startup (the whole process does not panic if this is one of several agents — the others continue registering).
 
-Если сервер объявил `tools.listChanged: true`, driver подписывается на `subscriptions/listen` с `toolsListChanged: true` [web:343] и обновляет внутренний skill-список на лету — но **не** меняет уже зарегистрированные `RegisteredAgent.skills` в реальном времени в этой версии (см. раздел 9, "Известные ограничения").
+If the server declared `tools.listChanged: true`, the driver subscribes to `subscriptions/listen` with `toolsListChanged: true` [web:343] and updates its internal skill list on the fly — but in this version it does **not** change the already-registered `RegisteredAgent.skills` in real time (see section 9, "Known limitations").
 
-## 6. Маппинг `AgentDriver` trait → MCP операции
+## 6. Mapping the `AgentDriver` trait → MCP operations
 
 ```rust
 pub struct McpDriver {
     id: String,
-    client: rmcp::Client,             // тип условный, см. точный API rmcp 0.8
+    client: rmcp::Client,             // placeholder type, see the exact rmcp 0.8 API
     server_capabilities: McpServerCapabilities,
     tool_schemas: HashMap<String, serde_json::Value>, // skill_id -> inputSchema
     default_timeout: Duration,
@@ -134,13 +136,13 @@ pub struct McpDriver {
 struct McpServerCapabilities {
     supports_progress: bool,
     supports_cancellation: bool,
-    supports_input_required: bool,   // experimental SEP, см. раздел 7
+    supports_input_required: bool,   // experimental SEP, see section 7
 }
 ```
 
 ### `id()` / `capabilities()`
 
-`capabilities()` возвращает `DriverCapabilities`, **производную от фактического `McpServerCapabilities`**, не хардкод:
+`capabilities()` returns a `DriverCapabilities` **derived from the actual `McpServerCapabilities`**, not a hardcode:
 
 ```rust
 fn capabilities(&self) -> DriverCapabilities {
@@ -154,74 +156,78 @@ fn capabilities(&self) -> DriverCapabilities {
 
 ### `health()`
 
-Лёгкий MCP `ping` (если сервер поддерживает) или повторный `tools/list` с коротким таймаутом как fallback. Не тяжелее, чем health-check других driver'ов.
+A lightweight MCP `ping` (if the server supports it) or a repeated `tools/list` with a short timeout as a fallback. No heavier than the health-check of the other drivers.
 
 ### `invoke(task_id, request) -> Result<mpsc::Receiver<DriverEvent>, CoreError>`
 
-1. Резолвит `skill_id` из `request` в MCP tool name (уже проверено на этапе `AgentRegistry::resolve`, здесь просто lookup schema).
-2. Транслирует `request.input: Vec<Part>` в MCP `arguments` JSON-объект **по input schema конкретного tool** — не универсальным способом:
-   - `Part::Text { text }` → если schema ожидает конкретное поле строкового типа, кладёт туда; если schema — произвольный объект, использует конвенцию (например, `{"input": text}` или конфигурируемый маппинг per-tool в будущей версии).
-   - `Part::Json { value }` → напрямую как `arguments`, если `value` уже объект; иначе оборачивает.
-   - `Part::FileRef { uri, mime_type }` → в MCP resource reference формат, если tool ожидает resource-параметр; иначе явная ошибка "tool does not accept file input".
-3. Если `self.server_capabilities.supports_progress`, добавляет `_meta.progressToken` в запрос [web:353] и подписывается на `notifications/progress` на response stream этого конкретного request — не на общий `subscriptions/listen` (progress — request-scoped, не глобальная подписка [web:343]).
-4. Отправляет `tools/call`.
-5. Транслирует поток событий в `DriverEvent`:
+1. Resolves `skill_id` from `request` into the MCP tool name (already checked at the `AgentRegistry::resolve` stage; here it is just a schema lookup).
+2. Translates `request.input: Vec<Part>` into the MCP `arguments` JSON object **according to the input schema of the specific tool** — not in a universal way:
+   - `Part::Text { text }` → if the schema expects a specific string-typed field, put it there; if the schema is an arbitrary object, use a convention (for example, `{"input": text}` or a configurable per-tool mapping in a future version).
+   - `Part::Json { value }` → directly as `arguments` if `value` is already an object; otherwise wrap it.
+   - `Part::FileRef { uri, mime_type }` → into the MCP resource reference format if the tool expects a resource parameter; otherwise an explicit "tool does not accept file input" error.
+3. If `self.server_capabilities.supports_progress`, adds `_meta.progressToken` to the request [web:353] and subscribes to `notifications/progress` on the response stream of this specific request — not the shared `subscriptions/listen` (progress is request-scoped, not a global subscription [web:343]).
+4. Sends `tools/call`.
+5. Translates the event stream into `DriverEvent`:
    - `notifications/progress` → `DriverEvent::Progress { message, percent }`.
-   - Финальный `tools/call` result с `isError: false` → `DriverEvent::Completed(parts)`, где `parts` строится из `content: ContentBlock[]` результата (text/resource/image блоки → `Part::Text`/`Part::FileRef`/`Part::Json`).
-   - Финальный result с `isError: true` → `DriverEvent::Failed(PublicError { message: <из content>, retryable: false })`.
-   - `InputRequiredResult` (если сервер поддерживает experimental SEP) → `DriverEvent::InputRequired(InputRequest { question: <из результата> })`, task переходит в `WaitingForInput` — то же самое, что для stdio/http-sse driver.
-6. Возвращает `mpsc::Receiver<DriverEvent>`, как и другие driver'ы.
+   - Final `tools/call` result with `isError: false` → `DriverEvent::Completed(parts)`, where `parts` is built from the result's `content: ContentBlock[]` (text/resource/image blocks → `Part::Text`/`Part::FileRef`/`Part::Json`).
+   - Final result with `isError: true` → `DriverEvent::Failed(PublicError { message: <from content>, retryable: false })`.
+   - `InputRequiredResult` (if the server supports the experimental SEP) → `DriverEvent::InputRequired(InputRequest { question: <from the result> })`, the task moves to `WaitingForInput` — the same as for the stdio/http-sse drivers.
+6. Returns an `mpsc::Receiver<DriverEvent>`, like the other drivers.
 
 ### `cancel(task_id) -> Result<(), CoreError>`
 
-Если `self.server_capabilities.supports_cancellation` — отправляет MCP cancellation notification для соответствующего request ID. Если сервер не объявил эту capability — возвращает `Ok(())` как no-op **с явным `tracing::warn!`**, не molчаливый успех: `AdapterCore::cancel()` уже проверяет `agent.driver.capabilities().cancellation` перед вызовом `driver.cancel()` (это подтверждено чтением реального кода `adapter-core/src/lib.rs`), так что если `capabilities()` честно возвращает `false`, `cancel()` на driver вообще не будет вызван в нормальном потоке — эта ветка защитная, на случай прямого вызова.
+If `self.server_capabilities.supports_cancellation` — sends the MCP cancellation notification for the corresponding request ID. If the server did not declare this capability — returns `Ok(())` as a no-op **with an explicit `tracing::warn!`**, not a silent success: `AdapterCore::cancel()` already checks `agent.driver.capabilities().cancellation` before calling `driver.cancel()` (this is confirmed by reading the actual `adapter-core/src/lib.rs` code), so if `capabilities()` honestly returns `false`, the driver's `cancel()` will not be called at all in the normal flow — this branch is defensive, in case of a direct call.
 
 ### `provide_input(task_id, input) -> Result<(), CoreError>`
 
-Если `self.server_capabilities.supports_input_required` — отправляет continuation запрос по experimental SEP-1686/`InputRequiredResult` паттерну [web:341][web:350] (точный wire format зависит от финальной ратификации SEP на момент реализации — **это открытый риск**, см. раздел 9). Если сервер не поддерживает — `Err(CoreError::InvalidRequest("MCP server does not support mid-call input"))`, симметрично существующей проверке в `adapter-core::provide_input()`.
+If `self.server_capabilities.supports_input_required` — sends a continuation request following the experimental SEP-1686/`InputRequiredResult` pattern [web:341][web:350] (the exact wire format depends on the final ratification of the SEP at the time of implementation — **this is an open risk**, see section 9). If the server does not support it — `Err(CoreError::InvalidRequest("MCP server does not support mid-call input"))`, symmetric to the existing check in `adapter-core::provide_input()`.
 
-## 7. Известные протокольные риски
+## 7. Known protocol risks
 
-**`InputRequiredResult`/SEP-1686 — experimental, не финализированная часть спеки** на момент проверки (помечена как SEP, не как ratified core spec) [web:350]. Реализация multi-turn через этот путь должна быть feature-gated и явно помечена как experimental в конфиге (`allow_experimental_input_required: bool`, default `false`), чтобы не сломаться при изменении SEP до финализации.
+**`InputRequiredResult`/SEP-1686 is experimental, not a finalized part of the spec** at the time of checking (marked as a SEP, not as ratified core spec) [web:350]. A multi-turn implementation via this path must be feature-gated and explicitly marked as experimental in the config (`allow_experimental_input_required: bool`, default `false`), so that it does not break when the SEP changes before finalization.
 
-**`tasks/list`/task primitive (SEP-1686)** — отдельная от `tools/call` концепция долгоживущих задач в MCP, тоже experimental [web:350]. Не путать с ACP/A2A task lifecycle — если сервер поддерживает MCP task primitive, это отдельный, более близкий к ACP аналог, который стоит рассмотреть как альтернативный/дополнительный маппинг в будущей версии `driver-mcp`, но не в MVP.
+**`tasks/list`/task primitive (SEP-1686)** — a separate concept of long-running tasks in MCP, distinct from `tools/call`, also experimental [web:350]. Do not confuse it with the ACP/A2A task lifecycle — if a server supports the MCP task primitive, that is a separate, closer analog of ACP, worth considering as an alternative/additional mapping in a future version of `driver-mcp`, but not in the MVP.
 
-**Версионирование протокола.** MCP 2026-07-28 меняет resource subscription модель (`subscriptions/listen` вместо `resources/subscribe`/`unsubscribe`) [web:343]. `driver-mcp` должен явно проверять версию протокола сервера при `initialize` и поддерживать хотя бы одну стабильную версию назад (2025-11-25, судя по заявленной совместимости `rmcp` [web:351]), не полагаться только на самую новую.
+**Protocol versioning.** MCP 2026-07-28 changes the resource subscription model (`subscriptions/listen` instead of `resources/subscribe`/`unsubscribe`) [web:343]. `driver-mcp` must explicitly check the server's protocol version at `initialize` and support at least one stable version back (2025-11-25, judging by the compatibility `rmcp` states [web:351]), rather than relying only on the newest one.
 
-## 8. Безопасность
+## 8. Security
 
-Прямое применение canonical принципа secure-by-profile и вашего правила для public demo:
+A direct application of the canonical secure-by-profile principle and your public-demo rule:
 
-- **Local profile**: MCP stdio-сервер как child-процесс — то же самое, что уже есть для `driver-stdio` (subprocess ownership boundary), никаких дополнительных требований.
-- **Remote profile**: MCP HTTP-транспорт требует TLS (`allow_http_development` flag, симметричный `driver-http-sse`), bearer token из `token_env`.
-- **`allowed_tools` allowlist обязателен вне local/dev profile** — сервер может добавить новый опасный tool в любой момент (`tools/list_changed`), и без allowlist это автоматически станет вызываемым skill без ревью. Это прямая аналогия правилу "не принимать произвольные external agent endpoints" из вашей публичной demo-политики. [memory:1]
-- **Input schema validation до отправки MCP call**: `driver-mcp` должен валидировать `request.input` против сохранённой `inputSchema` **на своей стороне**, прежде чем отправлять `tools/call` — не полагаться только на серверную валидацию, чтобы дать быстрый и понятный `CoreError::InvalidRequest` вместо непрозрачной MCP-level ошибки.
-- **Не проксировать MCP resource URIs напрямую без проверки** — если tool возвращает `resource` content block с произвольным URI, `driver-mcp` не должен автоматически делать fetch этого URI на стороне adapter-connector без явного capability/allowlist — тот же SSRF-риск, что canonical документ уже упоминает для transport discovery manifests.
+- **Local profile**: an MCP stdio server as a child process — the same thing that already exists for `driver-stdio` (subprocess ownership boundary), no additional requirements.
+- **Remote profile**: the MCP HTTP transport requires TLS (`allow_http_development` flag, symmetric to `driver-http-sse`), bearer token from `token_env`.
+- **The `allowed_tools` allowlist is mandatory outside the local/dev profile** — the server can add a new dangerous tool at any moment (`tools/list_changed`), and without an allowlist that would automatically become a callable skill without review. This is a direct analogy to the "do not accept arbitrary external agent endpoints" rule from your public demo policy. [memory:1]
+- **Input schema validation before sending the MCP call**: `driver-mcp` must validate `request.input` against the stored `inputSchema` **on its own side**, before sending `tools/call` — not relying only on server-side validation — so as to give a fast, clear `CoreError::InvalidRequest` instead of an opaque MCP-level error.
+- **Do not proxy MCP resource URIs directly without checking** — if a tool returns a `resource` content block with an arbitrary URI, `driver-mcp` must not automatically fetch that URI on the adapter-connector side without an explicit capability/allowlist — the same SSRF risk the canonical document already mentions for transport discovery manifests.
 
-## 9. Известные ограничения MVP
+## 9. Known MVP limitations
 
-- Динамическое обновление `RegisteredAgent.skills` при
-  `notifications/tools/list_changed` — **реализовано** (ADR-0001 R1,
-  commit `625545b`): background-watcher + re-discovery + hot-update в
-  registry (см. `spawn_list_changed_watcher`, `adapter-core::AgentRegistry::update_skills`).
-- Multi-turn через `InputRequiredResult` — не поддерживается: `capabilities().provide_input`
-  возвращает `false`, `provide_input()` возвращает `CoreError::InvalidRequest`
-  («MCP driver does not support mid-call input in this version»). Experimental SEP
-  не реализован, флага `allow_experimental_input_required` в конфиге нет.
-- MCP `prompts`/`resources` primitives (отдельные от `tools`) не маппятся в этой
-  версии — `driver-mcp` работает только с `tools` capability. Если нужен доступ к MCP
-  resources как часть агентского контекста, это отдельная будущая задача.
-- Пагинация `tools/list` поддерживается при discovery, но re-discovery по
-  `list_changed` notification (горячее обновление) должен корректно обрабатывать
-  multi-page ответы так же.
+- Dynamic updating of `RegisteredAgent.skills` on
+  `notifications/tools/list_changed` — **implemented** (ADR-0001 R1,
+  commit `625545b`): background watcher + re-discovery + hot update in
+  the registry (see `spawn_list_changed_watcher`,
+  `adapter-core::AgentRegistry::update_skills`).
+- Multi-turn via `InputRequiredResult` is not supported:
+  `capabilities().provide_input` returns `false`, `provide_input()`
+  returns `CoreError::InvalidRequest` ("MCP driver does not support
+  mid-call input in this version"). The experimental SEP is
+  not implemented, and there is no `allow_experimental_input_required`
+  flag in the config.
+- MCP `prompts`/`resources` primitives (separate from `tools`) are not
+  mapped in this version — `driver-mcp` works only with the `tools`
+  capability. If access to MCP resources as part of the agent context
+  is needed, that is a separate future task.
+- Pagination of `tools/list` is supported during discovery, but re-discovery on
+  a `list_changed` notification (hot update) must handle multi-page responses
+  correctly as well.
 
-## 10. Тесты
+## 10. Tests
 
-- Unit: маппинг `Part` ↔ MCP `arguments`/`content` для каждого типа `Part`, включая edge cases (schema не совпадает с ожидаемым форматом — явная ошибка, не silent best-effort).
-- Unit: `DriverCapabilities` корректно производится из mock `McpServerCapabilities` для всех комбинаций (progress/no-progress, cancellation/no-cancellation).
-- Integration: реальный MCP stdio test-server (можно взять минимальный echo-tool сервер из `rmcp` examples) — full round-trip `invoke()` → `Completed`.
-- Integration: cancellation path с mock-сервером, поддерживающим и не поддерживающим `notifications/cancelled`.
-- Security test: `allowed_tools` allowlist действительно блокирует незаявленные tools, даже если сервер их возвращает в `tools/list`.
+- Unit: `Part` ↔ MCP `arguments`/`content` mapping for each `Part` type, including edge cases (schema does not match the expected format — explicit error, not silent best-effort).
+- Unit: `DriverCapabilities` is correctly derived from a mock `McpServerCapabilities` for all combinations (progress/no-progress, cancellation/no-cancellation).
+- Integration: a real MCP stdio test-server (a minimal echo-tool server from the `rmcp` examples can be used) — full round-trip `invoke()` → `Completed`.
+- Integration: cancellation path with a mock server both supporting and not supporting `notifications/cancelled`.
+- Security test: the `allowed_tools` allowlist actually blocks undeclared tools, even if the server returns them in `tools/list`.
 
 ## 11. Definition of done
 
@@ -231,4 +237,4 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Плюс в PR: подтверждение версии MCP spec, с которой протестирован модуль; явный список experimental features, включённых/выключенных по умолчанию; результат integration-теста против хотя бы одного реального MCP-сервера (не только mock).
+Plus, in the PR: confirmation of the MCP spec version the module was tested against; an explicit list of experimental features enabled/disabled by default; the result of an integration test against at least one real MCP server (not only a mock).

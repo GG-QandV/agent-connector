@@ -1,22 +1,24 @@
 # Architecture
 
-Agent-connector — модульный рантайм поверх **Universal Agent Integration
-Contract (UAIC)**. Он предоставляет единый жизненный цикл задач независимо от
-транспорта агента (stdio-процесс или удалённый HTTP/SSE) и от протокола клиента
-(A2A или ACP).
+> **Language:** English · [Русская версия](architecture-ru.md)
 
-## Принципы
+Agent-connector is a modular runtime on top of the **Universal Agent Integration
+Contract (UAIC)**. It provides a single task lifecycle regardless of
+the agent's transport (a stdio process or remote HTTP/SSE) or the client protocol
+(A2A or ACP).
 
-- `adapter-model` — только DTO/идентификаторы, без рантайма.
-- `adapter-core` — жизненный цикл, registry, policy; не знает SQL, HTTP,
-  A2A SDK и ACP transport.
-- Storage-адаптеры реализуют один `TaskStore` (`adapter-store-contract`).
+## Principles
+
+- `adapter-model` — DTOs/identifiers only, no runtime.
+- `adapter-core` — lifecycle, registry, policy; knows nothing of SQL, HTTP,
+  the A2A SDK, or ACP transport.
+- Storage adapters implement a single `TaskStore` (`adapter-store-contract`).
 - Protocol mappers (`protocol-a2a-mapper`, `protocol-acp-mapper`) — semantic
-  границы между wire-форматами и Core.
-- Drivers (`driver-stdio`, `driver-http-sse`) реализуют `AgentDriver`.
-- Только `adapterd` связывает config, concrete storage, drivers и протоколы.
+  boundaries between wire formats and Core.
+- Drivers (`driver-stdio`, `driver-http-sse`) implement `AgentDriver`.
+- Only `adapterd` wires together config, concrete storage, drivers, and protocols.
 
-## Граф зависимостей
+## Dependency graph
 
 ```text
 adapter-model
@@ -24,28 +26,28 @@ adapter-model
 adapter-store-contract ← adapter-core
       ↑                    ↑
    storage-*        protocol-* / driver-*
-                          ↑
-                       adapterd
+                           ↑
+                        adapterd
 ```
 
-## Полные документы
+## Full documents
 
-Детальная архитектура и спеки хранятся в `docs/design/`:
+Detailed architecture and specs live in `docs/design/`:
 
-- [Рантайм: архитектура](design/rust-agent-adapter-architecture.md)
-- [Поcrate-спеки](design/universal-agent-adapter-module-specifications.md)
-- [Производственные NFR](design/universal-agent-adapter-production-nfr.md)
-- [Мультиагентная секция](design/agent-adapter-multi-agent-section.md)
-- [Пины A2A SDK](design/a2a-sdk-pinned-dependencies.toml)
+- [Runtime: architecture](design/rust-agent-adapter-architecture.md)
+- [Per-crate specs](design/universal-agent-adapter-module-specifications.md)
+- [Production NFRs](design/universal-agent-adapter-production-nfr.md)
+- [Multi-agent section](design/agent-adapter-multi-agent-section.md)
+- [A2A SDK pins](design/a2a-sdk-pinned-dependencies.toml)
 
-## Что реализовано
+## What is implemented
 
-Workspace собран, все crates компилируются, `cargo test --workspace` зелёный.
-Реализовано: A2A HTTP server (`protocol-a2a-server`, подключён в `adapterd`,
-включая `/healthz`/`/readyz`), ACP stdio runtime (`protocol-acp-runtime`,
-lib; запуск отдельным процессом — отложен, см. `protocol-compatibility.md`),
-Postgres-миграции (`migration_guard` в `postgres-task-store-adapter`),
-MCP driver (включая hot-update skills при `tools/list_changed`).
-Не реализовано: `tests/integration` (пустые каталоги, только README),
-`tests/contract`/`tests/fixtures` — заготовки. Статусы — в
-[`operations.md`](operations.md) и [`protocol-compatibility.md`](protocol-compatibility.md).
+The workspace builds, all crates compile, `cargo test --workspace` is green.
+Implemented: A2A HTTP server (`protocol-a2a-server`, wired into `adapterd`,
+including `/healthz`/`/readyz`), ACP stdio runtime (`protocol-acp-runtime`,
+lib; running it as a separate process is deferred, see `protocol-compatibility.md`),
+Postgres migrations (`migration_guard` in `postgres-task-store-adapter`),
+MCP driver (including hot-update of skills on `tools/list_changed`).
+Not implemented: `tests/integration` (empty directories, README only),
+`tests/contract`/`tests/fixtures` — stubs. Statuses are in
+[`operations.md`](operations.md) and [`protocol-compatibility.md`](protocol-compatibility.md).

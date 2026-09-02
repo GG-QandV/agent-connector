@@ -2,7 +2,7 @@
 
 **Status:** accepted
 **Date:** 2026-08-20
-**Supersedes (narrowly):** the ANP out-of-scope statement in `docs/A2A-protocol-strategy-2026-en.md` §7, only for the identity/discovery/secure-transport layer described below. A2A remains the sole task-delegation wire (SDK v1.0 base, Spec pre-1.0 fallback, ACP deep fallback); ANP is not added as a third A2A dialect.
+**Supersedes (narrowly):** the ANP out-of-scope statement in `docs/A2A-protocol-strategy-2026.md` §7, only for the identity/discovery/secure-transport layer described below. A2A remains the sole task-delegation wire (SDK v1.0 base, Spec pre-1.0 fallback, ACP deep fallback); ANP is not added as a third A2A dialect.
 
 ## Context
 

@@ -1,44 +1,46 @@
-# Канон архитектуры agent-connector (ex agent-adapter) + installer/runtime разделение
+# Canonical architecture of agent-connector (ex agent-adapter) + installer/runtime separation
 
-Этот документ — авторская эталонная спецификация, присланная явно в этом разговоре. Она заменяет мою предыдущую реконструкцию (`agent-connector-context-handoff.md`) как источник истины по намерению; реконструкция остаётся полезной как отражение **текущего** состояния кода в `github.com/GG-QandV/agent-connector`. Ниже — сведённые правила и явные расхождения между тем, что задумано, и тем, что реально в репозитории на текущий момент.
+> **Language:** English · [Русская версия](agent-connector-canonical-architecture-ru.md)
 
-## 1. Installer/runtime разделение (Postgres + Docker) — принято как обязательное правило
+This document is the author's reference specification, explicitly delivered in this conversation. It replaces my previous reconstruction (`agent-connector-context-handoff.md`) as the source of truth on intent; the reconstruction remains useful as a reflection of the **current** state of the code in `github.com/GG-QandV/agent-connector`. Below are the consolidated rules and the explicit divergences between what is intended and what is actually in the repository at this point.
 
-### Инвариант
+## 1. Installer/runtime separation (Postgres + Docker) — adopted as a mandatory rule
+
+### Invariant
 
 ```text
 adapterd (runtime):
-  НИКОГДА не требует Docker и не управляет контейнерами.
+  NEVER requires Docker and never manages containers.
 
 adapterctl install (bootstrapper):
-  Может управлять Docker ТОЛЬКО в install/bootstrap phase,
-  ТОЛЬКО при user-selected managed-postgres profile.
+  May manage Docker ONLY in the install/bootstrap phase,
+  ONLY under the user-selected managed-postgres profile.
 ```
 
-`adapterd` не выполняет `docker run postgres`, не создаёт volume, не обновляет контейнер, не управляет сетью, паролями или бэкапом. Всё это — обязанность отдельного инструмента `adapterctl install` (или эквивалентного bootstrapper), который запускается один раз при установке.
+`adapterd` does not run `docker run postgres`, does not create a volume, does not update the container, and does not manage the network, passwords, or backups. All of that is the responsibility of a separate tool, `adapterctl install` (or an equivalent bootstrapper), which runs once at installation time.
 
-### Разделение ответственности
+### Separation of responsibilities
 
 ```text
-installer / bootstrapper — один раз
-  ├─ проверяет Docker
-  ├─ при явном согласии ставит Docker
-  ├─ создаёт Docker Compose project
-  ├─ создаёт volume
-  ├─ генерирует секреты
-  ├─ запускает Postgres
-  ├─ создаёт database/user/schema
-  ├─ запускает migrations
-  └─ создаёт adapter config
+installer / bootstrapper — once
+  ├─ checks Docker
+  ├─ installs Docker upon explicit consent
+  ├─ creates the Docker Compose project
+  ├─ creates the volume
+  ├─ generates secrets
+  ├─ starts Postgres
+  ├─ creates database/user/schema
+  ├─ runs migrations
+  └─ creates the adapter config
 
-adapterd runtime — постоянно
-  ├─ читает DSN/config
-  ├─ использует Postgres через TaskStore
-  ├─ делает healthcheck
-  └─ не трогает Docker
+adapterd runtime — continuously
+  ├─ reads DSN/config
+  ├─ uses Postgres through TaskStore
+  ├─ performs a healthcheck
+  └─ does not touch Docker
 ```
 
-### CLI-флоу
+### CLI flow
 
 ```text
 adapterctl install
@@ -51,20 +53,20 @@ Storage backend:
 Choose: 3
 ```
 
-При выборе 3 installer:
+When option 3 is chosen, the installer:
 
-1. Проверяет наличие Docker Engine + Docker Compose.
-2. Если Docker нет — показывает, что будет установлено, запрашивает **отдельное** подтверждение, ставит Docker только при explicit yes.
-3. Генерирует: случайный пароль Postgres, `database: agent_adapter`, `user: agent_adapter`, `schema: agent_adapter`, Compose project name.
-4. Создаёт install directory `~/.local/share/agent-adapter/postgres/`.
-5. Пишет `compose.yaml`, `.env` (права `0600`), persistent Docker volume.
-6. Поднимает контейнер.
-7. Ждёт readiness через `pg_isready`.
-8. Создаёт schema/user/database.
-9. Запускает adapter migrations.
-10. Записывает в adapter config **только ссылку** на DSN environment variable — не сам секрет.
+1. Checks for the presence of Docker Engine + Docker Compose.
+2. If Docker is missing — shows what will be installed, asks for **separate** confirmation, and installs Docker only upon explicit yes.
+3. Generates: a random Postgres password, `database: agent_adapter`, `user: agent_adapter`, `schema: agent_adapter`, Compose project name.
+4. Creates the install directory `~/.local/share/agent-adapter/postgres/`.
+5. Writes `compose.yaml`, `.env` (permissions `0600`), and a persistent Docker volume.
+6. Brings up the container.
+7. Waits for readiness via `pg_isready`.
+8. Creates the schema/user/database.
+9. Runs the adapter migrations.
+10. Writes to the adapter config **only a reference** to the DSN environment variable — never the secret itself.
 
-### Итоговый runtime config
+### Resulting runtime config
 
 ```yaml
 storage:
@@ -76,87 +78,87 @@ migrations:
   on_start: validate
 ```
 
-Секрет остаётся только в installer-managed `.env` или OS secret store:
+The secret stays only in the installer-managed `.env` or an OS secret store:
 
 ```bash
 ADAPTER_DATABASE_URL=postgres://agent_adapter:<generated-secret>@127.0.0.1:5432/agent_adapter
 ```
 
-Runtime может проверять (не создавать): доступен ли Postgres, существует ли нужная schema, совместима ли текущая migration version.
+The runtime may check (not create): whether Postgres is reachable, whether the required schema exists, and whether the current migration version is compatible.
 
-### Варианты установки
+### Installation options
 
-| Выбор                     | Результат                                                               |
+| Choice                    | Result                                                                  |
 | ------------------------- | ----------------------------------------------------------------------- |
-| SQLite                    | Binary + SQLite WAL файл, ничего больше                                 |
-| Existing Postgres         | Installer спрашивает DSN/schema, проверяет доступ, применяет migrations |
-| Managed Docker Postgres   | Installer поднимает изолированный Postgres-контейнер только для adapter |
-| External managed Postgres | То же, что Existing Postgres: RDS, Neon, Supabase, Cloud SQL и т.д.     |
+| SQLite                    | Binary + SQLite WAL file, nothing else                                  |
+| Existing Postgres         | Installer asks for DSN/schema, checks access, applies migrations        |
+| Managed Docker Postgres   | Installer brings up an isolated Postgres container for the adapter only |
+| External managed Postgres | Same as Existing Postgres: RDS, Neon, Supabase, Cloud SQL, etc.         |
 
-### Обязательные безопасные правила installer
+### Mandatory installer security rules
 
-- Docker ставится только после явного выбора/подтверждения, не молча.
-- Postgres по умолчанию не публикуется наружу: `127.0.0.1:5432`, лучше — только внутренняя Docker network.
-- Пароли — криптографически случайные.
-- `.env` — права `0600`.
-- Volume не удаляется при `adapterctl uninstall` без отдельного `--purge-data`.
-- Compose file и версия образа фиксируются; обновление Postgres — отдельная команда с backup.
-- Installer показывает итог: порты, directory, volume, backup-команду, способ удалить.
-- Если Docker уже есть — installer не трогает чужие контейнеры, сети, volumes, global Docker config.
+- Docker is installed only after an explicit choice/confirmation, never silently.
+- Postgres is not published externally by default: `127.0.0.1:5432`; better — internal Docker network only.
+- Passwords are cryptographically random.
+- `.env` — permissions `0600`.
+- The volume is not deleted on `adapterctl uninstall` without a separate `--purge-data`.
+- The Compose file and image version are pinned; upgrading Postgres is a separate command with a backup.
+- The installer shows the summary: ports, directory, volume, backup command, how to remove.
+- If Docker is already present — the installer does not touch foreign containers, networks, volumes, or the global Docker config.
 
-### Статус в текущем коде agent-connector
+### Status in the current agent-connector code
 
-**Реализовано** (`crates/adapterctl`). CLI-флоу `adapterctl install` с вариантами
-storage (`sqlite` / `existing-postgres` / `managed-docker-postgres` /
-`external-managed`) работает:
+**Implemented** (`crates/adapterctl`). The `adapterctl install` CLI flow with
+storage choices (`sqlite` / `existing-postgres` / `managed-docker-postgres` /
+`external-managed`) works:
 
-- `managed_docker.rs` — подъём изолированного Postgres-контейнера через
-  bollard (network/volume/container с ownership-лейблом
+- `managed_docker.rs` — bringing up an isolated Postgres container via
+  bollard (network/volume/container with the ownership label
   `io.agent-connector.managed=true`, `pg_isready` readiness, `--confirm-docker`,
-  graceful Ctrl+C при pull);
-- `install_flow.rs` — выбор storage → `SELECT 1` валидация → запись
-  `adapter.yaml` + `.env` (секрет только в `.env`, в конфиге — имя
-  переменной) → копирование бинаря → регистрация службы;
-- `postgres_lifecycle.rs` — `backup-postgres` (atomic `.tmp`+rename) и
-  `upgrade-postgres` (обязательный backup перед сменой образа);
+  graceful Ctrl+C during pull);
+- `install_flow.rs` — storage choice → `SELECT 1` validation → writing
+  `adapter.yaml` + `.env` (secret only in `.env`, the config holds the variable
+  name) → copying the binary → service registration;
+- `postgres_lifecycle.rs` — `backup-postgres` (atomic `.tmp`+rename) and
+  `upgrade-postgres` (mandatory backup before switching the image);
 - `platform/{linux,macos,windows}.rs` — systemd unit / launchd plist /
-  sc.exe, с `start`/`stop`/`restart`/`uninstall` (`stop` останавливает,
-  не удаляет службу);
-- `config_template.rs` — валидация агентов через реальные типы
-  `adapterd::config`.
+  sc.exe, with `start`/`stop`/`restart`/`uninstall` (`stop` stops the service,
+  does not remove it);
+- `config_template.rs` — agent validation through the real
+  `adapterd::config` types.
 
-`StorageConfig::Postgres { dsn_env, schema, max_connections }` в `config.rs`
-читает DSN из env — соответствует целевому runtime-контракту, daemon не
-трогает Docker.
+`StorageConfig::Postgres { dsn_env, schema, max_connections }` in `config.rs`
+reads the DSN from env — matching the target runtime contract; the daemon does
+not touch Docker.
 
-Из canonical CLI-флоу не реализовано: установка самого Docker Engine/Compose
-(installer требует уже установленный Docker, не ставит его сам) и запуск
-migrations (обязанность пользователя/верхнего уровня; runtime имеет
-healthcheck-путь).
+Not implemented from the canonical CLI flow: installing Docker Engine/Compose
+itself (the installer requires an already-installed Docker and does not install
+it) and running migrations (a user/upper-level responsibility; the runtime has
+a healthcheck path).
 
-## 2. Канон архитектуры adapter-core (полная спецификация от автора)
+## 2. adapter-core architecture canon (complete specification from the author)
 
-### Цель
+### Goal
 
-Лёгкий адаптер, подключающий существующего мини-агента без ACP/A2A к внешним клиентам и другим агентам. Явно **не реализует**: интеллект, RAG, prompt routing, бизнес-логику агента, самостоятельное редактирование файлов, orchestration нескольких агентов — это остаётся в мини-агенте или верхнем gateway.
+A lightweight adapter that connects an existing mini-agent without ACP/A2A to external clients and other agents. Explicitly **does not implement**: intelligence, RAG, prompt routing, the agent's business logic, autonomous file editing, orchestration of multiple agents — that stays inside the mini-agent or the upper-level gateway.
 
-### 10 архитектурных принципов (canonical, дословно)
+### 10 architectural principles (canonical, verbatim)
 
-1. Protocol-neutral core — core не импортирует HTTP/Axum/SSE/WebSocket/gRPC/ACP/A2A типы.
-2. Transport-neutral agent connection — core вызывает `AgentConnector`, не HTTP client напрямую.
-3. Один внутренний контракт — все входы становятся `CoreCommand`, все результаты — `CoreEvent`.
-4. State machine — единственный источник истины; только core меняет статус задачи.
-5. Event journal до доставки — событие и состояние фиксируются раньше, чем отдаются SSE/WS/gRPC (нужно для resume/reconnect).
-6. Idempotency по умолчанию — повтор `invoke` не создаёт вторую задачу.
+1. Protocol-neutral core — the core does not import HTTP/Axum/SSE/WebSocket/gRPC/ACP/A2A types.
+2. Transport-neutral agent connection — the core calls `AgentConnector`, not an HTTP client directly.
+3. One internal contract — all inputs become `CoreCommand`, all results become `CoreEvent`.
+4. State machine — the single source of truth; only the core changes the task status.
+5. Event journal before delivery — the event and the state are persisted before they are handed to SSE/WS/gRPC (needed for resume/reconnect).
+6. Idempotency by default — a repeated `invoke` does not create a second task.
 7. Pluggable storage — memory (local/MVP) → SQLite (single node) → Postgres (production).
-8. Explicit capabilities — адаптер не обещает streaming/cancel/files, если underlying agent их не поддерживает.
-9. Secure by profile — local не открывает сеть; remote требует TLS и авторизацию.
-10. Расширение добавлением модуля — новый transport = новая реализация trait, не `if transport == ...` по всему коду.
+8. Explicit capabilities — the adapter does not promise streaming/cancel/files if the underlying agent does not support them.
+9. Secure by profile — local does not open the network; remote requires TLS and authorization.
+10. Extension by adding a module — a new transport = a new trait implementation, not `if transport == ...` scattered throughout the code.
 
-### Границы системы
+### System boundaries
 
 ```text
-                 Внешние клиенты / агенты
+                 External clients / agents
                   │                  │
              ACP client          A2A client
                   │                  │
@@ -174,15 +176,15 @@ healthcheck-путь).
                     existing mini-agent
 ```
 
-### Режимы развёртывания
+### Deployment profiles
 
-**Local profile**: одна машина/контейнер/сосед-под. `stdio`/Unix socket, listener выключен или `127.0.0.1`, storage memory/SQLite, auth между adapter и agent не требуется при доверенной process boundary.
+**Local profile**: one machine/container/adjacent pod. `stdio`/Unix socket, listener disabled or bound to `127.0.0.1`, memory/SQLite storage, no auth between adapter and agent required under a trusted process boundary.
 
-**Remote profile**: разные хосты, cloud gateway, multi-user. External A2A — HTTPS + JSON-RPC/REST + SSE; adapter→agent — HTTPS + bearer, позже mTLS; storage Postgres; auth signed token/OIDC/mTLS с policy per caller; observability metrics/tracing/audit.
+**Remote profile**: different hosts, cloud gateway, multi-user. External A2A — HTTPS + JSON-RPC/REST + SSE; adapter→agent — HTTPS + bearer, later mTLS; Postgres storage; auth via signed token/OIDC/mTLS with per-caller policy; observability metrics/tracing/audit.
 
-Для агента за NAT — future `remote-connect` mode: локальный sidecar сам инициирует исходящее WSS/mTLS соединение к gateway, входящий порт на машине агента не нужен.
+For an agent behind NAT — a future `remote-connect` mode: a local sidecar itself initiates the outbound WSS/mTLS connection to the gateway; no inbound port on the agent's machine is needed.
 
-### Внутренний контракт core (canonical Rust types)
+### Core internal contract (canonical Rust types)
 
 ```rust
 pub type TaskId = uuid::Uuid;
@@ -226,63 +228,63 @@ pub struct CoreEvent {
 }
 ```
 
-`Part`/`ArtifactRef`/`InputRequest`/`PublicError` — простые versioned DTO. Blob-содержимое файлов **не** хранится внутри event — event содержит ссылку/metadata, сам blob лежит в `ArtifactStore`.
+`Part`/`ArtifactRef`/`InputRequest`/`PublicError` — simple versioned DTOs. The blob content of files is **not** stored inside an event — the event carries a reference/metadata; the blob itself lives in the `ArtifactStore`.
 
-### Расхождение с текущим кодом: `Resume` как явная команда
+### Divergence from the current code: `Resume` as an explicit command
 
-Канон определяет `CoreCommand::Resume { task_id, after_seq }` как first-class команду. В текущем `adapter-core/src/lib.rs` есть только `AdapterCore::subscribe(task_id, after_seq)` как отдельный публичный метод — не вариант `CoreCommand`. Это осознанное решение: `subscribe` не мутирует state (только читает history + подписывается на live), поэтому не проходит через `dispatch()`/`authorize`-цепочку — read-path намеренно исключён из неё. Зафиксировано как известное расхождение.
+The canon defines `CoreCommand::Resume { task_id, after_seq }` as a first-class command. In the current `adapter-core/src/lib.rs` there is only `AdapterCore::subscribe(task_id, after_seq)` as a separate public method — not a `CoreCommand` variant. This is a deliberate decision: `subscribe` does not mutate state (it only reads history + subscribes to live), so it does not pass through the `dispatch()`/`authorize` chain — the read-path is intentionally excluded from it. Recorded as a known divergence.
 
-### Жизненный цикл задачи — таблица переходов (canonical)
+### Task lifecycle — transition table (canonical)
 
-| Команда/событие           | Разрешено из                             | Новое состояние             |
-| ------------------------- | ---------------------------------------- | --------------------------- |
-| `Invoke`                  | нет задачи                               | `Created`, затем `Accepted` |
-| connector `Accepted`      | `Created`                                | `Accepted`                  |
-| connector `Progress`      | `Accepted`, `Running`                    | `Running`                   |
-| connector `InputRequired` | `Accepted`, `Running`                    | `WaitingForInput`           |
-| `ProvideInput`            | `WaitingForInput`                        | `Running`                   |
-| `Cancel`                  | non-terminal                             | `CancelRequested`           |
-| connector `Cancelled`     | `CancelRequested`                        | `Cancelled`                 |
-| connector `Completed`     | `Accepted`, `Running`, `WaitingForInput` | `Completed`                 |
-| connector `Failed`        | non-terminal                             | `Failed`                    |
+ | Command/event              | Allowed from                             | New state                 |
+ | -------------------------- | ---------------------------------------- | ------------------------- |
+ | `Invoke`                   | no task                                  | `Created`, then `Accepted` |
+ | connector `Accepted`       | `Created`                                | `Accepted`                |
+ | connector `Progress`       | `Accepted`, `Running`                    | `Running`                 |
+ | connector `InputRequired`  | `Accepted`, `Running`                    | `WaitingForInput`         |
+ | `ProvideInput`             | `WaitingForInput`                        | `Running`                 |
+ | `Cancel`                   | non-terminal                             | `CancelRequested`         |
+ | connector `Cancelled`      | `CancelRequested`                        | `Cancelled`               |
+ | connector `Completed`      | `Accepted`, `Running`, `WaitingForInput` | `Completed`               |
+ | connector `Failed`         | non-terminal                             | `Failed`                  |
 
-Повтор `Cancel` — идемпотентен. `Complete` после `Cancelled` — отвергается, логируется как protocol violation (не просто silently ignored).
+A repeated `Cancel` is idempotent. `Complete` after `Cancelled` is rejected and logged as a protocol violation (not just silently ignored).
 
-**Сверка с кодом**: прочитанный мной `AdapterCore::cancel()` действительно допускает `Created, Accepted, Running, WaitingForInput → CancelRequested` — совпадает. `fail_active()` допускает переход в `Failed` из `Created, Accepted, Running, WaitingForInput, CancelRequested` — шире, чем canonical таблица (canonical говорит "non-terminal", что включает `CancelRequested`, так что это тоже совпадает). Хорошее совпадение реализации с каноном по этой части.
+**Cross-check with the code**: the `AdapterCore::cancel()` I read does indeed allow `Created, Accepted, Running, WaitingForInput → CancelRequested` — matches. `fail_active()` allows the transition to `Failed` from `Created, Accepted, Running, WaitingForInput, CancelRequested` — broader than the canonical table (the canonical says "non-terminal", which includes `CancelRequested`, so this also matches). Good agreement of the implementation with the canon on this part.
 
-### Ownership правило
+### Ownership rule
 
-Только `TaskManager` (в текущем коде — эквивалент `AdapterCore`) применяет переходы состояния. Connector (в текущем коде — `AgentDriver`) не изменяет registry напрямую — отправляет кандидатов событий, а не мутирует state.
+Only the `TaskManager` (in the current code — the `AdapterCore` equivalent) applies state transitions. The connector (in the current code — `AgentDriver`) does not modify the registry directly — it sends event candidates rather than mutating state.
 
-### Registry сессий/задач под нагрузкой
+### Session/task registry under load
 
-Разделение сущностей: **Session** (логический контекст, может содержать много задач) / **Task** (одно выполнение) / **Event** (неизменяемая запись истории) / **Idempotency record** (`(caller_id, idempotency_key) -> task_id`) / **Lease** (право одного worker управлять активной задачей).
+Entity separation: **Session** (logical context, may contain many tasks) / **Task** (a single execution) / **Event** (immutable history record) / **Idempotency record** (`(caller_id, idempotency_key) -> task_id`) / **Lease** (the right of one worker to manage an active task).
 
-**Расхождение с кодом: Lease не реализован.** Canonical `TaskStore` trait включает `acquire_lease`/`renew_lease` для multi-instance production — этого нет в прочитанном `adapter-store-contract`/`postgres-task-store-adapter`. Это ожидаемо, т.к. canonical roadmap помещает distributed leases в "Этап 4 — multi-instance", а текущий код — ещё в рамках single-node. Не баг, а confirmed roadmap gap.
+**Divergence from the code: Lease is not implemented.** The canonical `TaskStore` trait includes `acquire_lease`/`renew_lease` for multi-instance production — this is absent from the `adapter-store-contract`/`postgres-task-store-adapter` I read. This is expected, since the canonical roadmap places distributed leases in "Stage 4 — multi-instance", while the current code is still within single-node scope. Not a bug, but a confirmed roadmap gap.
 
-### Concurrency правила (canonical)
+### Concurrency rules (canonical)
 
-1. Разные `task_id` выполняются параллельно.
-2. У одной task события упорядочены `seq = 1..N`.
-3. Один переход изменяет state + добавляет event в одной транзакции.
-4. Postgres: `UPDATE ... WHERE revision = expected_revision` или `SELECT ... FOR UPDATE`.
-5. SQLite: WAL mode, короткие transactions, ограниченный размер event payload.
-6. Большие artifact bytes не хранятся в task row и не пересылаются через broadcast без лимита.
-7. In-memory cache допустим как read-through cache, но durable store — source of truth в remote profile.
+1. Different `task_id`s execute in parallel.
+2. For a single task, events are ordered `seq = 1..N`.
+3. One transition changes the state and appends the event in a single transaction.
+4. Postgres: `UPDATE ... WHERE revision = expected_revision` or `SELECT ... FOR UPDATE`.
+5. SQLite: WAL mode, short transactions, limited event payload size.
+6. Large artifact bytes are not stored in the task row and are not forwarded through broadcast without a limit.
+7. An in-memory cache is acceptable as a read-through cache, but the durable store is the source of truth in the remote profile.
 
-**Сверка**: пункт 3 подтверждён — `AdapterCore::transition()` делает `append_event_and_transition` (store) и `tx.send()` (broadcast) как единый шаг, это совпадает с каноном. Пункт 6 — **не проверено**: не видел код `Artifact`-обработки достаточно детально, чтобы подтвердить лимиты размера.
+**Cross-check**: point 3 is confirmed — `AdapterCore::transition()` performs `append_event_and_transition` (store) and `tx.send()` (broadcast) as a single step, which matches the canon. Point 6 — **not verified**: I did not read the `Artifact` handling code in enough detail to confirm the size limits.
 
-### Event fan-out и известный race — разрешено canonical-совместимым способом
+### Event fan-out and the known race — resolved in a canon-compatible way
 
-Canonical явно предупреждает:
+The canon explicitly warns:
 
-> `broadcast` не является durable delivery: подписчик может отстать и получить lag. При reconnect transport должен запросить `events_after(task_id, last_seq)` из store, затем подписаться на live events.
+> `broadcast` is not durable delivery: a subscriber can fall behind and get lag. On reconnect, the transport must fetch `events_after(task_id, last_seq)` from the store, then subscribe to live events.
 
-Это **буквально описывает источник** того race-condition бага, который был найден в `AdapterCore::subscribe` (чтение history → потом подписка, теряет событие в окне). Канон говорит "запросить history, **потом** подписаться" — то есть порядок в каноне **совпадает** с порядком в коде (history-first).
+This **literally describes the source** of the race-condition bug that was found in `AdapterCore::subscribe` (reading history → then subscribing, losing an event in the window). The canon says "fetch history, **then** subscribe" — i.e. the order in the canon **matches** the order in the code (history-first).
 
-**Итоговое решение (в коде, `subscribe()`):** история читается первой, затем открывается live-receiver. Потери не возникает: `transition()` пишет в store и делает `tx.send()` последовательно в одной функции, store-write первым — событие, отправленное между чтением history и подпиской, либо уже видно в history, либо придёт через receiver как дубликат. Потребитель фильтрует дубликаты по `history_end_seq`. Lag при переполнении broadcast обрабатывается в `executor.rs` через `RecvError::Lagged` → явный resume-сигнал. Ранее предложенный фикс (subscribe-first) **не применялся** — он противоречил бы canonical design intent.
+**Final decision (in the code, `subscribe()`):** history is read first, then the live-receiver is opened. No loss occurs: `transition()` writes to the store and performs `tx.send()` sequentially within one function, store-write first — an event sent between reading history and subscribing is either already visible in the history, or arrives through the receiver as a duplicate. The consumer filters duplicates by `history_end_seq`. Lag on broadcast overflow is handled in `executor.rs` via `RecvError::Lagged` → an explicit resume signal. The previously proposed fix (subscribe-first) was **not applied** — it would have contradicted the canonical design intent.
 
-### Connector abstraction (canonical, dословно как `AgentConnector`)
+### Connector abstraction (canonical, verbatim as `AgentConnector`)
 
 ```rust
 pub trait AgentConnector: Send + Sync {
@@ -296,11 +298,11 @@ pub trait AgentConnector: Send + Sync {
 }
 ```
 
-**Сверка с кодом**: текущий `AgentDriver` trait (в `adapter-core/src/lib.rs`) имеет `id`, `capabilities`, `health`, `invoke`, `cancel`, `provide_input` — очень близко, но **нет метода `resume`** на уровне driver. Это соответствует тому, что resume в текущем коде реализован только на уровне `AdapterCore::subscribe` (читает store history), не требуя от driver повторной трансляции событий — архитектурно разумная разница. Имя `AgentConnector` (canonical) переименовано в `AgentDriver` (implementation); терминологический ребрендинг crates остаётся отложенным решением.
+**Cross-check with the code**: the current `AgentDriver` trait (in `adapter-core/src/lib.rs`) has `id`, `capabilities`, `health`, `invoke`, `cancel`, `provide_input` — very close, but **no `resume` method** at the driver level. This is consistent with resume being implemented in the current code only at the `AdapterCore::subscribe` level (reading store history), without requiring the driver to re-translate events — an architecturally reasonable difference. The name `AgentConnector` (canonical) was renamed to `AgentDriver` (implementation); the crate terminology rebranding remains a deferred decision.
 
-Дополнительно в `driver-mcp` реализована hot-update capabilities: `on_tool_list_changed` (типизированный метод rmcp 0.8.5) → mpsc-сигнал → background-задача → re-discovery + `RegisteredAgent.update_skills()` (ADR-0001 Решение 1).
+Additionally, `driver-mcp` implements hot-update of capabilities: `on_tool_list_changed` (a typed rmcp 0.8.5 method) → mpsc signal → background task → re-discovery + `RegisteredAgent.update_skills()` (ADR-0001 Decision 1).
 
-### Protocol adapters — единый `AdapterService`
+### Protocol adapters — a single `AdapterService`
 
 ```rust
 pub trait AdapterService: Send + Sync {
@@ -309,23 +311,23 @@ pub trait AdapterService: Send + Sync {
 }
 ```
 
-**Сверка**: это **точно совпадает** с публичным API `AdapterCore` (`dispatch`, `subscribe`), которое я читал — имена методов и сигнатуры почти идентичны. Хорошее подтверждение, что реализация следует канону на этом уровне.
+**Cross-check**: this **matches exactly** the public API of `AdapterCore` (`dispatch`, `subscribe`) that I read — method names and signatures are nearly identical. Good confirmation that the implementation follows the canon at this level.
 
-### Transport discovery/fallback — не реализовано в коде
+### Transport discovery/fallback — not implemented in the code
 
-Canonical описывает `transport_policy` config с `prefer`/`allow_fallback`/`require_tls`, discovery через `GET /.well-known/agent-adapter.json`, безопасный fallback **только до `Accepted`** (после — только reconnect/resume, никогда новый invoke, иначе side effect может выполниться дважды). В прочитанном `config.rs` нет `transport_policy` секции и нет discovery manifest endpoint. Это подтверждённый roadmap gap, не баг.
+The canonical describes a `transport_policy` config with `prefer`/`allow_fallback`/`require_tls`, discovery via `GET /.well-known/agent-adapter.json`, and safe fallback **only up to `Accepted`** (after that — only reconnect/resume, never a new invoke, otherwise a side effect may execute twice). In the `config.rs` I read there is no `transport_policy` section and no discovery manifest endpoint. This is a confirmed roadmap gap, not a bug.
 
-### Security — сверка с текущим состоянием
+### Security — cross-check against the current state
 
-Canonical для remote profile требует: TLS обязательно, mTLS как production recommendation adapter→agent, caller identity через OIDC/JWT/API token, credential provider abstraction, capability-based policy per caller, rate limit/concurrency quota per caller/tenant.
+For the remote profile the canon requires: TLS mandatory, mTLS as the production recommendation for adapter→agent, caller identity via OIDC/JWT/API token, credential provider abstraction, capability-based policy per caller, rate limit/concurrency quota per caller/tenant.
 
-**Текущее состояние:**
+**Current state:**
 
-- **Bearer-token auth — реализовано.** `BearerTokenPolicy` (production-ready `PolicyEngine`) + `TokenGrant` (caller_id + allowed_scopes), `AuthConfig` в конфиге задаёт имена env-переменных с токенами. В `adapterd::main.rs` middleware `require_bearer_auth` защищает JSON-RPC; `agent_card` и `health` остаются публичными. `AllowAllPolicy` — default при пустой `auth:` секции (local profile).
-- **Per-caller concurrency quota — реализовано.** `CoreInner.per_caller_permits: DashMap<CallerId, Arc<Semaphore>>` через `AdapterCore::with_caller_quota(max_concurrent, default_caller_max_concurrent)`; `remote` profile использует его. Проверяется до global и per-agent лимитов.
-- **TLS**: HTTP/SSE endpoint агентов требует `https://` (кроме `allow_http_development`), MCP HTTP — то же. mTLS, OIDC/JWT — не реализовано (roadmap).
+- **Bearer-token auth — implemented.** `BearerTokenPolicy` (production-ready `PolicyEngine`) + `TokenGrant` (caller_id + allowed_scopes); `AuthConfig` in the config specifies the names of env variables holding tokens. In `adapterd::main.rs` the `require_bearer_auth` middleware protects JSON-RPC; `agent_card` and `health` remain public. `AllowAllPolicy` — the default when the `auth:` section is empty (local profile).
+- **Per-caller concurrency quota — implemented.** `CoreInner.per_caller_permits: DashMap<CallerId, Arc<Semaphore>>` via `AdapterCore::with_caller_quota(max_concurrent, default_caller_max_concurrent)`; the `remote` profile uses it. Checked before the global and per-agent limits.
+- **TLS**: the HTTP/SSE endpoint of agents requires `https://` (except under `allow_http_development`); MCP HTTP — the same. mTLS, OIDC/JWT — not implemented (roadmap).
 
-### Структура workspace — расхождение в именах crates
+### Workspace structure — divergence in crate names
 
 Canonical:
 
@@ -348,32 +350,32 @@ agent-adapter/
 │   └── adapterd/
 ```
 
-Текущий реальный repo (`GG-QandV/agent-connector`):
+Current real repo (`GG-QandV/agent-connector`):
 
 ```text
 crates/
 ├── adapter-model
-├── adapter-store-contract      # canonical: adapter-storage-* (раздельные crates per backend)
+├── adapter-store-contract      # canonical: adapter-storage-* (separate crates per backend)
 ├── adapter-core
-├── protocol-a2a-mapper         # canonical: protocol-a2a (без разделения mapper/server)
-├── protocol-a2a-server         # доп. crate, не в каноне явно, но логичен как wire-layer
+├── protocol-a2a-mapper         # canonical: protocol-a2a (no mapper/server split)
+├── protocol-a2a-server         # extra crate, not explicit in the canon, but logical as the wire layer
 ├── protocol-acp-mapper
-├── protocol-acp-runtime        # аналогично
+├── protocol-acp-runtime        # likewise
 ├── driver-stdio                # canonical: connector-stdio
 ├── driver-http-sse             # canonical: connector-http-sse
 ├── driver-mcp                  # MCP client driver (rmcp 0.8.5, stdio + HTTP)
 ├── memory-task-store           # canonical: adapter-storage-memory
 ├── sqlite-task-store-adapter   # canonical: adapter-storage-sqlite
 ├── postgres-task-store-adapter # canonical: adapter-storage-postgres
-├── adapterd                    # daemon binary; config.rs ре-экспортируется через lib.rs
+├── adapterd                    # daemon binary; config.rs is re-exported via lib.rs
 └── adapterctl                  # installer / service manager CLI
 ```
 
-Наименование `driver-*` вместо canonical `connector-*` и `*-task-store-adapter` вместо `adapter-storage-*` — то же самое "adapter vs connector" терминологическое расхождение. Canonical документ явно использует "connector" как имя абстракции — это подтверждает решение назвать репозиторий `agent-connector`, но код внутри до сих пор использует старую терминологию `driver`/`adapter-core`. Ребрендинг crates остаётся отложенным решением, как и было зафиксировано ранее.
+The naming `driver-*` instead of the canonical `connector-*` and `*-task-store-adapter` instead of `adapter-storage-*` — the same "adapter vs connector" terminology divergence. The canonical document explicitly uses "connector" as the abstraction name — which confirms the decision to name the repository `agent-connector`, but the code inside still uses the older `driver`/`adapter-core` terminology. The crate rebranding remains a deferred decision, as recorded earlier.
 
-Отсутствует в текущем коде: `connector-unix-socket`, `connector-websocket`, `connector-grpc` — ожидаемые roadmap gaps по этапам 3-5. `adapter-config` как отдельный crate не выделен (конфиг — часть `adapterd`, ре-экспорт через `lib.rs` для `adapterctl`).
+Missing from the current code: `connector-unix-socket`, `connector-websocket`, `connector-grpc` — expected roadmap gaps under stages 3-5. `adapter-config` is not factored out as a separate crate (the config is part of `adapterd`, re-exported via `lib.rs` for `adapterctl`).
 
-### Scheduler/backpressure — сверка
+### Scheduler/backpressure — cross-check
 
 Canonical:
 
@@ -385,43 +387,43 @@ pub struct Scheduler {
 }
 ```
 
-**Сверка**: текущий код имеет `global_permits: Semaphore` на уровне `CoreInner`, `permits`/`queue_permits: Semaphore` на уровне `RegisteredAgent` (per-agent) **и** `per_caller_permits: DashMap<CallerId, Arc<Semaphore>>` (per-caller quota через `with_caller_quota`). Все три уровня canonical `Scheduler` покрыты. Порядок проверки в `invoke()`: queue → per-caller → global → per-agent — один caller не может вытеснить остальных при `remote` profile (`with_caller_quota`).
+**Cross-check**: the current code has `global_permits: Semaphore` at the `CoreInner` level, `permits`/`queue_permits: Semaphore` at the `RegisteredAgent` level (per-agent) **and** `per_caller_permits: DashMap<CallerId, Arc<Semaphore>>` (per-caller quota via `with_caller_quota`). All three levels of the canonical `Scheduler` are covered. The check order in `invoke()`: queue → per-caller → global → per-agent — one caller cannot crowd out the others under the `remote` profile (`with_caller_quota`).
 
-### Observability — не проверено
+### Observability — not verified
 
-Canonical требует `/healthz`/`/readyz` (реализовано, подтверждено), structured JSON logs без prompt/output по умолчанию (не проверено — не видел logging statements достаточно широко), OpenTelemetry spans и Prometheus metrics для production (явно не реализовано — не видел упоминаний `opentelemetry`/`prometheus` crates в коде).
+The canon requires `/healthz`/`/readyz` (implemented, confirmed), structured JSON logs without prompt/output by default (not verified — I did not see logging statements broadly enough), OpenTelemetry spans and Prometheus metrics for production (explicitly not implemented — I saw no mentions of `opentelemetry`/`prometheus` crates in the code).
 
-### План реализации по этапам (canonical roadmap) — маппинг на текущий статус
+### Staged implementation plan (canonical roadmap) — mapping to the current status
 
-| Этап                                | Canonical содержимое                                                                                         | Текущий статус в agent-connector                                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 0 — contracts и тесты               | model, transition tests, fake connector, memory store                                                        | ✅ Есть (adapter-model, memory-task-store); transition tests как unit tests — не подтверждено полное покрытие               |
-| 1 — local MVP                       | StdioConnector, in-memory registry, core invoke/cancel/status, ACP stdio adapter                             | ✅ driver-stdio, AgentRegistry, AdapterCore, protocol-acp-runtime — все есть                                                |
-| 2 — remote MVP                      | HttpSseConnector, A2A HTTP/SSE server, bearer auth, SQLite journal, resume by seq, idempotency               | ✅ Полностью: driver-http-sse, protocol-a2a-server, **bearer auth (BearerTokenPolicy)**, SQLite, idempotency, resume by seq |
-| 3 — reliable single-node production | retry/reconnect policy, leases, resource quotas, artifact store interface, OTel/metrics, Unix socket sidecar | ⚠️ Частично: **per-caller quota реализована**; нет leases, artifact store abstraction, OTel, connector-unix-socket         |
-| 4 — multi-instance                  | Postgres store, distributed leases, durable outbox, shared artifact store, mTLS/OIDC                         | ⚠️ Postgres store есть (не прогнан против живого PG), но без leases это не даёт реальной multi-instance safety             |
-| 5 — new transports                  | WebSocket connector, gRPC connector, manifest discovery                                                      | ❌ Не начато                                                                                                                |
+ | Stage                               | Canonical content                                                                                              | Current status in agent-connector                                                                                          |
+ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+ | 0 — contracts and tests             | model, transition tests, fake connector, memory store                                                          | ✅ Present (adapter-model, memory-task-store); transition tests as unit tests — full coverage not confirmed                 |
+ | 1 — local MVP                       | StdioConnector, in-memory registry, core invoke/cancel/status, ACP stdio adapter                               | ✅ driver-stdio, AgentRegistry, AdapterCore, protocol-acp-runtime — all present                                             |
+ | 2 — remote MVP                      | HttpSseConnector, A2A HTTP/SSE server, bearer auth, SQLite journal, resume by seq, idempotency                 | ✅ Fully: driver-http-sse, protocol-a2a-server, **bearer auth (BearerTokenPolicy)**, SQLite, idempotency, resume by seq      |
+ | 3 — reliable single-node production | retry/reconnect policy, leases, resource quotas, artifact store interface, OTel/metrics, Unix socket sidecar   | ⚠️ Partial: **per-caller quota implemented**; no leases, artifact store abstraction, OTel, connector-unix-socket            |
+ | 4 — multi-instance                  | Postgres store, distributed leases, durable outbox, shared artifact store, mTLS/OIDC                           | ⚠️ Postgres store exists (not exercised against a live PG), but without leases this does not give real multi-instance safety |
+ | 5 — new transports                  | WebSocket connector, gRPC connector, manifest discovery                                                        | ❌ Not started                                                                                                               |
 
-### Критерии готовности MVP (canonical, дословно) — сверка
+### MVP readiness criteria (canonical, verbatim) — cross-check
 
-1. Агент с `POST /tasks` + SSE events подключается только URL и token. — ✅ URL + bearer token (BearerTokenPolicy).
-2. A2A caller может discover adapter и выполнить задачу. — ✅ Agent card + JSON-RPC подтверждены.
-3. Повторный invoke с тем же idempotency key возвращает исходный task. — ✅ Подтверждено (`create_or_get_idempotent`).
-4. SSE reconnect с `last_seq` не теряет и не дублирует durable events. — ✅ Решено canonical-совместимым способом: history-first + `history_end_seq` фильтр дубликатов + `Lagged` → resume.
-5. Cancel безопасен при повторе. — ✅ `cancel()` идемпотентен по коду (terminal state check в начале).
-6. Невозможные переходы состояния отклоняются. — ✅ `transition()` проверяет `allowed_states`.
-7. Одновременно выполняются независимые tasks, события одной task упорядочены. — ✅ Подтверждено семафорами (включая per-caller) + per-task broadcast channel.
-8. При падении SSE после `Accepted` задача не перезапускается автоматически. — ✅ Подтверждено комментарием в `executor.rs` ("disconnect не отменяет task").
-9. Prompt, token и artifact content не появляются в default logs. — ❓ Не проверено.
-10. Новый connector можно добавить как отдельный crate без изменения adapter-core. — ✅ Архитектурно верно (trait-based), driver-mcp добавлен без правки core.
+1. An agent with `POST /tasks` + SSE events is connected by URL and token only. — ✅ URL + bearer token (BearerTokenPolicy).
+2. An A2A caller can discover the adapter and execute a task. — ✅ Agent card + JSON-RPC confirmed.
+3. A repeated invoke with the same idempotency key returns the original task. — ✅ Confirmed (`create_or_get_idempotent`).
+4. SSE reconnect with `last_seq` loses no durable events and duplicates none. — ✅ Resolved in a canon-compatible way: history-first + `history_end_seq` duplicate filter + `Lagged` → resume.
+5. Cancel is safe on repetition. — ✅ `cancel()` is idempotent per the code (terminal state check at the start).
+6. Impossible state transitions are rejected. — ✅ `transition()` checks `allowed_states`.
+7. Independent tasks run concurrently; events of one task are ordered. — ✅ Confirmed via semaphores (including per-caller) + per-task broadcast channel.
+8. When SSE drops after `Accepted`, the task is not restarted automatically. — ✅ Confirmed by the comment in `executor.rs` ("disconnect does not cancel the task").
+9. Prompt, token, and artifact content do not appear in default logs. — ❓ Not verified.
+10. A new connector can be added as a separate crate without changing adapter-core. — ✅ Architecturally correct (trait-based); driver-mcp was added without editing core.
 
-## 3. Итоговые действия с учётом канона — актуальный статус
+## 3. Final actions in light of the canon — current status
 
-1. **Race-condition в `subscribe()`** — ✅ **Решено.** Применён canonical-совместимый порядок (history-first) + фильтр дубликатов `history_end_seq` + `Lagged` → resume в `executor.rs`. Ранее предложенный fix (subscribe-first) отклонён как противоречащий канону.
-2. **Per-caller quota** — ✅ **Реализовано.** `per_caller_permits` через `AdapterCore::with_caller_quota`, используется в remote profile.
-3. **`adapterctl install`** — ✅ **Реализовано** (`crates/adapterctl`): storage-профили, managed Docker Postgres, service manager (systemd/launchd/sc.exe), backup/upgrade.
-4. **Аутентификация remote profile** — ✅ **Реализовано.** `BearerTokenPolicy` + `TokenGrant`, middleware в adapterd; `AllowAllPolicy` — только default для local.
-5. **Терминологический ребрендинг** `driver-*`→`connector-*` — ⏸ Отложено (осознанно, репозиторий уже `agent-connector`).
-6. **`CoreCommand::Resume`** — ⏸ Решено оставить `subscribe()` отдельным read-путём вне `dispatch()`/`authorize` (задокументировано в §2).
-7. **MCP hot-update skills** (`tools/list_changed`) — ✅ Реализовано (ADR-0001 Решение 1): `on_tool_list_changed` → `RegisteredAgent.update_skills()`.
-8. **MCP драйвер** — ✅ driver-mcp (stdio + HTTP, progress, cancel, input-schema валидация, проверка версии протокола).
+1. **Race-condition in `subscribe()`** — ✅ **Resolved.** The canon-compatible order (history-first) was applied + `history_end_seq` duplicate filter + `Lagged` → resume in `executor.rs`. The previously proposed fix (subscribe-first) was rejected as contradicting the canon.
+2. **Per-caller quota** — ✅ **Implemented.** `per_caller_permits` via `AdapterCore::with_caller_quota`, used in the remote profile.
+3. **`adapterctl install`** — ✅ **Implemented** (`crates/adapterctl`): storage profiles, managed Docker Postgres, service manager (systemd/launchd/sc.exe), backup/upgrade.
+4. **Remote-profile authentication** — ✅ **Implemented.** `BearerTokenPolicy` + `TokenGrant`, middleware in adapterd; `AllowAllPolicy` — only as the local-profile default.
+5. **Terminology rebranding** `driver-*`→`connector-*` — ⏸ Deferred (deliberately; the repository is already `agent-connector`).
+6. **`CoreCommand::Resume`** — ⏸ Decided to keep `subscribe()` as a separate read-path outside `dispatch()`/`authorize` (documented in §2).
+7. **MCP hot-update skills** (`tools/list_changed`) — ✅ Implemented (ADR-0001 Decision 1): `on_tool_list_changed` → `RegisteredAgent.update_skills()`.
+8. **MCP driver** — ✅ driver-mcp (stdio + HTTP, progress, cancel, input-schema validation, protocol version check).
