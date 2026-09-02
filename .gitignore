@@ -8,4 +8,7 @@
 *.db-shm
 coverage/
 .DS_Store
-/docs/design/archive/
+
+# рабочие папки: маркетинговые материалы и дизайн-заметки — только локально
+/docs/marketing/
+/docs/design/
