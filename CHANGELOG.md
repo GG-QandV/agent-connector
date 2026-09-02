@@ -1,12 +1,12 @@
-# Changelog
+## [Unreleased]
 
-All notable changes to **agent-connector** are documented in this file.
-
-The project version is declared once in the root `Cargo.toml` under
-`[workspace.package] version`; every crate inherits it via `version.workspace = true`.
-A release means: bump that single line, add an entry here, tag `vX.Y.Z`. The
-`.github/workflows/release.yml` builds the binaries and attaches them to the
-GitHub Release. Versions follow [Semantic Versioning](https://semver.org/).
+### Fixed
+- Tests: `adapterd` env-file tests mutated the process-global `ADAPTERD_ENV_FILE` while
+  `cargo test` runs them on parallel threads, so one test's `set_var` could land between
+  another's `remove_var` and its `load_env_files` read — intermittently failing CI on
+  ubuntu with `called Result::unwrap() on an Err value: NotPresent`
+  (`config_sibling_env_loaded_for_manual_run`). Those six tests now share a mutex.
+  Test-only change: shipped binaries are unaffected, no release required.
 
 ## [1.0.2]
 

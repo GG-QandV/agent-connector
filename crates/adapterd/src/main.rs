@@ -581,6 +581,18 @@ mod env_file_tests {
     use super::*;
     use std::io::Write;
 
+    /// Env is process-global, and every test here mutates `ADAPTERD_ENV_FILE`
+    /// plus its own keys. Without serialization one test's `set_var` can land
+    /// between another test's `remove_var` and its `load_env_files` read.
+    /// Poisoning is tolerated on purpose: a failing assertion must not cascade.
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn env_guard() -> std::sync::MutexGuard<'static, ()> {
+        ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn with_temp_env_file(content: &str, test_fn: impl FnOnce(&str)) {
         let mut file = tempfile::NamedTempFile::new().unwrap();
         file.write_all(content.as_bytes()).unwrap();
@@ -590,6 +602,7 @@ mod env_file_tests {
 
     #[test]
     fn loads_simple_key_value_pairs() {
+        let _env = env_guard();
         env::remove_var("TEST_ADAPTERD_ENV_VAR_1");
         with_temp_env_file("TEST_ADAPTERD_ENV_VAR_1=hello\n", |path| {
             load_env_file(path);
@@ -600,6 +613,7 @@ mod env_file_tests {
 
     #[test]
     fn skips_comments_and_blank_lines() {
+        let _env = env_guard();
         env::remove_var("TEST_ADAPTERD_ENV_VAR_2");
         with_temp_env_file("# a comment\n\nTEST_ADAPTERD_ENV_VAR_2=world\n", |path| {
             load_env_file(path);
@@ -610,6 +624,7 @@ mod env_file_tests {
 
     #[test]
     fn does_not_override_existing_process_env() {
+        let _env = env_guard();
         env::set_var("TEST_ADAPTERD_ENV_VAR_3", "explicit-value");
         with_temp_env_file("TEST_ADAPTERD_ENV_VAR_3=from-file\n", |path| {
             load_env_file(path);
@@ -624,6 +639,7 @@ mod env_file_tests {
 
     #[test]
     fn explicit_adapterd_env_file_wins_over_config_sibling() {
+        let _env = env_guard();
         // Both sources set one variable with different values —
         // the explicit ADAPTERD_ENV_FILE must take precedence.
         env::remove_var("TEST_ADAPTERD_ENV_VAR_4");
@@ -651,6 +667,7 @@ mod env_file_tests {
 
     #[test]
     fn config_sibling_env_loaded_for_manual_run() {
+        let _env = env_guard();
         // Manual run ./adapterd path/to/adapter.yaml without ADAPTERD_ENV_FILE:
         // the .env next to the config must be picked up.
         env::remove_var("TEST_ADAPTERD_ENV_VAR_5");
@@ -675,6 +692,7 @@ mod env_file_tests {
 
     #[test]
     fn no_op_when_neither_env_source_present() {
+        let _env = env_guard();
         env::remove_var("ADAPTERD_ENV_FILE");
         // Empty dir with no .env and no explicit file — must not panic
         // or have side effects (the common Linux/Windows path).
