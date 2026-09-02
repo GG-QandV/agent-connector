@@ -12,6 +12,11 @@ Index of the `agent-connector` documentation. Conventions used here:
   `docs/architecture/*-uk.md` and `docs/strategy/protocol-integrations-roadmap-uk.md`. Specs under
   `docs/specs/` and `docs/adr/` are English-only for now.
 
+## skills/
+
+- [adapter-client](skills/adapter-client/SKILL.md) — machine-facing runbook for raising and using the adapter
+  (English only by design; human documentation below is available in EN/RU/UA).
+
 ## guides/ — how to use and set things up
 
 | File | Topic |

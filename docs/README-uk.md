@@ -13,6 +13,11 @@
   `docs/architecture/*-uk.md` і `docs/strategy/protocol-integrations-roadmap-uk.md`. Специфікації у
   `docs/specs/` та `docs/adr/` поки що лише англійською.
 
+## skills/
+
+- [adapter-client](skills/adapter-client/SKILL.md) — машинний runbook підняття та використання адаптера
+  (навмисно лише англійською; документація нижче є EN/RU/UA).
+
 ## guides/ — як користуватися та налаштовувати
 
 | Файл | Тема |
