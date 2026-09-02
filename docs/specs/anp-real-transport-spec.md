@@ -1,5 +1,5 @@
 # P0-C: Real ANP Transport — Senior Implementation Spec
-
+> **Language:** English
 **Status:** ready for implementation.
 **Owner:** senior/agent, with architect review before merge.
 **Depends on:** `docs/specs/anp-security-trust-policy.md` (binding), `docs/schemas/anp-task-v1.schema.json`, `crates/anp-transport` foundation (commit `ba83082`/`7d24f51`, schema-alignment fix `a48b12aa`).

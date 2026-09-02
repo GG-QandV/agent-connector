@@ -1,5 +1,5 @@
 # ANP Security & Trust Policy (architect decision, binding)
-
+> **Language:** English
 **Status:** accepted, binding on `crates/anp-transport` and `crates/driver-anp-client`.
 **Scope:** outbound ANP peer connections only (P0). Does not apply to A2A/ACP/MCP.
 

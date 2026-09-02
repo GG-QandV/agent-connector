@@ -1,6 +1,6 @@
 # Канон архитектуры agent-connector (ex agent-adapter) + installer/runtime разделение
 
-> **Язык:** русский · [English version](./agent-connector-canonical-architecture.md)
+> **Язык:** русский · [English version](./agent-connector-canonical-architecture.md) · [Українська версія](./agent-connector-canonical-architecture-uk.md)
 Этот документ — авторская эталонная спецификация, присланная явно в этом разговоре. Она заменяет мою предыдущую реконструкцию (`agent-connector-context-handoff.md`) как источник истины по намерению; реконструкция остаётся полезной как отражение **текущего** состояния кода в `github.com/GG-QandV/agent-connector`. Ниже — сведённые правила и явные расхождения между тем, что задумано, и тем, что реально в репозитории на текущий момент.
 
 ## 1. Installer/runtime разделение (Postgres + Docker) — принято как обязательное правило

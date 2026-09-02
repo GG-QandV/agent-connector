@@ -1,6 +1,6 @@
 # Streaming Architecture — agent-connector / ACP-A2A Gateway
 
-> **Language:** English · [Русская версия](streaming-architecture-ru.md)
+> **Language:** English · [Русская версия](./streaming-architecture-ru.md) · [Українська версія](./streaming-architecture-uk.md)
 
 ## 1. Purpose
 

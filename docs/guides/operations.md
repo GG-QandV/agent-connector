@@ -1,6 +1,6 @@
 # Operations
 
-> **Language:** English · [Русская версия](operations-ru.md)
+> **Language:** English · [Русская версия](./operations-ru.md) · [Українська версія](./operations-uk.md)
 
 Operating `adapterd` in the local and remote profile.
 

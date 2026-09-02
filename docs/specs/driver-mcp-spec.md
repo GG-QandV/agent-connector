@@ -1,6 +1,6 @@
 # `driver-mcp` module spec — MCP client backend for agent-connector
 
-> **Language:** English · [Русская версия](driver-mcp-spec-ru.md)
+> **Language:** English · [Русская версия](./driver-mcp-spec-ru.md)
 
 ## Update to the previous analysis
 

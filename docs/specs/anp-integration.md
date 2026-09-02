@@ -1,5 +1,5 @@
 # ANP Integration Guide
-
+> **Language:** English
 ## 1. What this is
 
 Outbound ANP (Agent-to-Agent Networking Protocol) transport for `agent-connector`, implementing the `agent-connector.anp-task.v1` negotiated profile per ADR-ANP-001. This allows `adapterd` to connect to a single, explicitly pinned ANP peer and run task lifecycle operations (invoke, cancel, provide_input, events polling) over ANP's JSON-RPC wire format with HTTP Message Signature authentication.

@@ -1,6 +1,6 @@
 # Streaming Architecture — agent-connector / ACP-A2A Gateway
 
-> **Язык:** русский · [English version](./streaming-architecture.md)
+> **Язык:** русский · [English version](./streaming-architecture.md) · [Українська версія](./streaming-architecture-uk.md)
 ## 1. Цель
 
 Единая, протокол-независимая модель доставки событий задачи (`CoreEvent`) от драйвера агента до клиента (A2A SSE, ACP JSON-RPC, будущие транспорты), гарантирующая:

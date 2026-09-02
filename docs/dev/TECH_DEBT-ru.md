@@ -1,6 +1,6 @@
 # TECH_DEBT
 
-> **Язык:** русский · [English version](TECH_DEBT.md)
+> **Язык:** русский · [English version](./TECH_DEBT.md)
 ## Открытые
 
 ### 2026-08-17: ручной парсер SDK-wire вместо типизированного a2a::Task (пункт 2, ТЗ §2.4.3)

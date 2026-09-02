@@ -1,5 +1,5 @@
 # Documentation
-
+> **Language:** English · [Українська версія](./README-uk.md)
 Index of the `agent-connector` documentation. Conventions used here:
 
 - **English is the source of truth.** A file without a language suffix is the English
@@ -7,6 +7,10 @@ Index of the `agent-connector` documentation. Conventions used here:
 - Every translation carries a switcher line at the top pointing at its siblings.
 - Working material (design drafts, review comments, handoffs, marketing) is *not* in the
   repository — `docs/design/` and `docs/marketing/` are local-only and git-ignored.
+
+- Ukrainian copies (`-uk`) cover the user-facing set: `README-uk.md`, `docs/guides/*-uk.md`,
+  `docs/architecture/*-uk.md` and `docs/strategy/protocol-integrations-roadmap-uk.md`. Specs under
+  `docs/specs/` and `docs/adr/` are English-only for now.
 
 ## guides/ — how to use and set things up
 

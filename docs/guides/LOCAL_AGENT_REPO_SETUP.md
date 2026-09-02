@@ -1,6 +1,6 @@
 # Instructions for a local agent: ACP-A2A adapter structure
 
-> **Language:** English · [Русская версия](LOCAL_AGENT_REPO_SETUP-ru.md)
+> **Language:** English · [Русская версия](./LOCAL_AGENT_REPO_SETUP-ru.md) · [Українська версія](./LOCAL_AGENT_REPO_SETUP-uk.md)
 
 ## Purpose
 

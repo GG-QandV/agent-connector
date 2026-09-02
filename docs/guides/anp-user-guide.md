@@ -1,6 +1,6 @@
 # ANP User Guide
 
-> **Language:** English · [Русская версия](anp-user-guide-ru.md)
+> **Language:** English · [Русская версия](./anp-user-guide-ru.md) · [Українська версія](./anp-user-guide-uk.md)
 
 **Audience:** operators configuring `agent-connector` (`adapterd`) to connect to an ANP node.
 **Status:** Experimental (P0). Merged into `main` in commit `f6330704c56b34e86593eeec13362fabb411a745`.

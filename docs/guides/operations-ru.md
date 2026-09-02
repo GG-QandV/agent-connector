@@ -1,6 +1,6 @@
 # Operations
 
-> **Язык:** русский · [English version](./operations.md)
+> **Язык:** русский · [English version](./operations.md) · [Українська версія](./operations-uk.md)
 Эксплуатация `adapterd` в локальном и remote-профиле.
 
 ## Запуск SQLite profile

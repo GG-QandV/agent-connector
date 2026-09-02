@@ -1,5 +1,5 @@
 # Wiring `ReliableTaskStream` into `adapter-core`
-
+> **Language:** English · [Українська версія](./reliable-task-stream-wiring-uk.md)
 `crates/adapter-core/src/reliable_stream.rs` is self-contained: it only uses
 already-`pub` items from `crates/adapter-core/src/lib.rs`
 (`AdapterCore::subscribe`, `AdapterCore::history`, `AdapterCore` being

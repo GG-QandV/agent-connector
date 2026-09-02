@@ -1,6 +1,6 @@
 # Protocol Integrations Roadmap — agent-connector
 
-> **Language:** English · [Русская версия](protocol-integrations-roadmap-ru.md)
+> **Language:** English · [Русская версия](./protocol-integrations-roadmap-ru.md) · [Українська версія](./protocol-integrations-roadmap-uk.md)
 
 ## Purpose
 

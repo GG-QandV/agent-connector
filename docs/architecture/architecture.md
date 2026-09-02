@@ -1,6 +1,6 @@
 # Architecture
 
-> **Language:** English · [Русская версия](architecture-ru.md)
+> **Language:** English · [Русская версия](./architecture-ru.md) · [Українська версія](./architecture-uk.md)
 
 Agent-connector is a modular runtime on top of the **Universal Agent Integration
 Contract (UAIC)**. It provides a single task lifecycle regardless of

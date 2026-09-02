@@ -1,5 +1,5 @@
 # Batch 2: Profile-Aware Driver + Independent Peer + E2E — Senior/Agent Spec
-
+> **Language:** English
 **Status:** ready for implementation, blocked on Batch 1 acceptance.
 **Branch:** `feat/anp-p0-foundation` (current HEAD `e15b0b1`).
 **Depends on:** `crates/anp-transport` with `RealAnpTransport` (real signing confirmed by report, verify directly before starting — see §0), `crates/protocol-anp-profile`, `crates/driver-anp-client` foundation (state machine, `NegotiatedProfile`/TTL), `docs/schemas/anp-task-v1.schema.json`, `docs/specs/anp-security-trust-policy.md`.

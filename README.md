@@ -1,5 +1,5 @@
 # agent-connector
-
+> **Language:** English · [Українська версія](./README-uk.md)
 **Universal Agent Adapter Runtime** — transport-neutral middleware that exposes local
 (stdio) and remote (HTTP/SSE/MCP/A2A/ACP) agents through one uniform task lifecycle with
 durable storage, idempotency, retention and protocol mappers.

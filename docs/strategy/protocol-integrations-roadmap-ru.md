@@ -1,6 +1,6 @@
 # Protocol Integrations Roadmap — agent-connector
 
-> **Язык:** русский · [English version](./protocol-integrations-roadmap.md)
+> **Язык:** русский · [English version](./protocol-integrations-roadmap.md) · [Українська версія](./protocol-integrations-roadmap-uk.md)
 ## Цель
 
 Добавить внешние протоколы через изолированные Rust crates, не меняя канонический lifecycle в `adapter-core`:

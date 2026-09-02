@@ -1,5 +1,5 @@
 # Protocol compatibility
-
+> **Language:** English · [Українська версія](./protocol-compatibility-uk.md)
 Agent-connector is a bidirectional converter between **ACP** (editor/CLI ↔ coding
 agent, stdio JSON-RPC) and **A2A** (HTTP JSON-RPC + SSE) with a unified internal
 task lifecycle (UAIC).

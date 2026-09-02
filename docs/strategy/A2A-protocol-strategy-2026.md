@@ -1,6 +1,6 @@
 # A2A Protocol Strategy 2026 — SDK-first (v1.0) with Spec (pre-1.0) and ACP fallbacks
 
-> **Language:** English · [Русская версия](A2A-protocol-strategy-2026-ru.md)
+> **Language:** English · [Русская версия](./A2A-protocol-strategy-2026-ru.md) · [Українська версія](./A2A-protocol-strategy-2026-uk.md)
 **Rationale for the architectural decision in `ACP-A2A_gateway` and `agent-connector`**
 
 - **Status:** approved for implementation (prepared for presentation in the remote GitHub repos).

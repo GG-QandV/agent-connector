@@ -1,5 +1,5 @@
 # A2A Protocol Strategy 2026 — Summary (EN)
-
+> **Language:** English
 **Products:** `ACP-A2A_gateway` (gateway) · `agent-connector` (adapter).
 
 **Decision in one sentence:** base A2A dialect = **SDK (v1.0, ProtoJSON)**; **Spec (pre-1.0)** as fallback for legacy clients; **ACP** as deep fallback for inherited installations. ANP (W3C DID) — separate niche, out of scope.

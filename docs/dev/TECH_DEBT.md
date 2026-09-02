@@ -1,6 +1,6 @@
 # TECH_DEBT
 
-> **Language:** English · [Русская версия](TECH_DEBT-ru.md)
+> **Language:** English · [Русская версия](./TECH_DEBT-ru.md)
 
 ## Open
 

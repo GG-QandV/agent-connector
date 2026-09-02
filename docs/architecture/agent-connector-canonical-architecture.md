@@ -1,6 +1,6 @@
 # Canonical architecture of agent-connector (ex agent-adapter) + installer/runtime separation
 
-> **Language:** English · [Русская версия](agent-connector-canonical-architecture-ru.md)
+> **Language:** English · [Русская версия](./agent-connector-canonical-architecture-ru.md) · [Українська версія](./agent-connector-canonical-architecture-uk.md)
 
 This document is the author's reference specification, explicitly delivered in this conversation. It replaces my previous reconstruction (`agent-connector-context-handoff.md`) as the source of truth on intent; the reconstruction remains useful as a reflection of the **current** state of the code in `github.com/GG-QandV/agent-connector`. Below are the consolidated rules and the explicit divergences between what is intended and what is actually in the repository at this point.
 

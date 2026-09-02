@@ -1,5 +1,5 @@
 # ANP Transport + Negotiated Task Profile Architecture
-
+> **Language:** English · [Українська версія](./anp-transport-profile-architecture-uk.md)
 ## Decision
 
 ANP is integrated as a three-layer stack:

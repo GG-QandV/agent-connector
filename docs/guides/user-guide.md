@@ -1,6 +1,6 @@
 # User Guide — agent-connector
 
-> **Language:** English · [Русская версия](user-guide-ru.md)
+> **Language:** English · [Русская версия](./user-guide-ru.md) · [Українська версія](./user-guide-uk.md)
 
 Guide for the operator/user of adapterd: installation, configuration,
 service management, and day-to-day operation.

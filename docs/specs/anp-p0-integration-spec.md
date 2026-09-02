@@ -1,5 +1,5 @@
 # P0 ANP Integration — Architecture, Specification and Implementation Roadmap
-
+> **Language:** English
 **Status:** proposed; implementation begins only after ADR-ANP-001 is accepted.
 
 ## 1. Decision gate

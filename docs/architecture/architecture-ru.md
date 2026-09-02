@@ -1,6 +1,6 @@
 # Architecture
 
-> **Язык:** русский · [English version](./architecture.md)
+> **Язык:** русский · [English version](./architecture.md) · [Українська версія](./architecture-uk.md)
 Agent-connector — модульный рантайм поверх **Universal Agent Integration
 Contract (UAIC)**. Он предоставляет единый жизненный цикл задач независимо от
 транспорта агента (stdio-процесс или удалённый HTTP/SSE) и от протокола клиента

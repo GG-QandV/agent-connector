@@ -1,6 +1,6 @@
 # Contributing Guide — agent-connector
 
-> **Язык:** русский · [English version](./contributing.md)
+> **Язык:** русский · [English version](./contributing.md) · [Українська версія](./contributing-uk.md)
 Руководство для разработчиков, вносящих изменения в agent-connector:
 рабочий процесс, структура, требования к качеству и как внести изменения.
 

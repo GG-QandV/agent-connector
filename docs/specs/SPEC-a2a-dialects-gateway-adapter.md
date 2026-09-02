@@ -1,6 +1,6 @@
 # Specification: A2A Dialects (SDK/Spec) in the Gateway and the Adapter + a Common Dialect Probe
 
-> **Language:** English · [Русская версия](SPEC-a2a-dialects-gateway-adapter-ru.md)
+> **Language:** English · [Русская версия](./SPEC-a2a-dialects-gateway-adapter-ru.md)
 
 - **Status:** draft (pending owner approval). No code is changed.
 - **Date:** 2026-08-17

@@ -1,5 +1,5 @@
 # ANP Developer Guide
-
+> **Language:** English · [Українська версія](./anp-dev-guide-uk.md)
 **Audience:** engineers extending, debugging, or reviewing the ANP integration in `agent-connector`.
 **Status:** P0 complete, merged to `main` at `f6330704c56b34e86593eeec13362fabb411a745`.
 

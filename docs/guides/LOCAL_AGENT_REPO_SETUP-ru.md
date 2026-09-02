@@ -1,6 +1,6 @@
 # Инструкция локальному агенту: структура ACP-A2A adapter
 
-> **Язык:** русский · [English version](./LOCAL_AGENT_REPO_SETUP.md)
+> **Язык:** русский · [English version](./LOCAL_AGENT_REPO_SETUP.md) · [Українська версія](./LOCAL_AGENT_REPO_SETUP-uk.md)
 ## Цель
 
 Развернуть gateway в существующем репозитории, сохранив `adapter/` самостоятельным Rust workspace. Пока **не выделять** его в отдельный Git-репозиторий: граница уже выражена папкой и Cargo workspace, а выделение имеет смысл после появления независимых релизов, CI и ownership.

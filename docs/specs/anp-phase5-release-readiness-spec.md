@@ -1,5 +1,5 @@
 # Phase 5: ANP Experimental Release Readiness — Senior/Agent Spec
-
+> **Language:** English
 **Status:** ready for implementation, blocked on Batch 2 acceptance (confirmed: commit `110c51f`, `feat/anp-p0-foundation`).
 **Depends on:** `docs/specs/anp-p0-integration-spec.md` §12 Phase 5, `docs/specs/anp-security-trust-policy.md`, `docs/specs/anp-batch2-profile-driver-spec.md` (closed), `crates/anp-transport`, `crates/protocol-anp-profile`, `crates/driver-anp-client`, `crates/anp-test-peer`.
 **Scope boundary:** this phase does not add features. It exposes what already exists behind explicit, reviewed configuration, documents it honestly (including limitations), and adds the observability needed to safely run one real pilot peer. No new protocol behavior.
