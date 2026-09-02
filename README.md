@@ -1,60 +1,98 @@
 # agent-connector
 
-**Version: 0.7.2**
+**Universal Agent Adapter Runtime** — transport-neutral middleware that exposes local
+(stdio) and remote (HTTP/SSE/MCP/A2A/ACP) agents through one uniform task lifecycle with
+durable storage, idempotency, retention and protocol mappers.
 
-Universal Agent Adapter Runtime — transport-neutral middleware that exposes
-local (stdio) and remote (HTTP/SSE/MCP) agents through a uniform task lifecycle
-with durable storage, idempotency, retention and A2A/ACP protocol mappers.
+**Version:** 0.7.2 — release notes and asset checksums in [CHANGELOG.md](CHANGELOG.md) and
+on the [releases page](https://github.com/GG-QandV/agent-connector/releases). The version
+lives once in the root `Cargo.toml` (`[workspace.package]`) and is inherited by all 21 crates
+via `version.workspace = true`.
 
-## Layout
+## Install and run
 
-```text
-agent-connector/
-├── Cargo.toml                      # workspace root (resolver = "2"), version = "0.7.2"
-├── config/adapter.example.yaml     # example adapterd configuration
-├── crates/
-│   ├── adapter-model/              # DTO, identifiers, schema (no runtime)
-│   ├── adapter-store-contract/     # TaskStore trait + retention
-│   ├── adapter-core/               # task lifecycle, registry, policy
-│   ├── protocol-a2a-mapper/        # A2A <-> Core semantic mapper
-│   ├── protocol-a2a-server/        # A2A HTTP router, health/readiness
-│   ├── protocol-acp-mapper/        # ACP <-> Core semantic mapper
-│   ├── protocol-acp-runtime/       # ACP stdio runtime (lib; launch deferred)
-│   ├── driver-a2a-client/          # A2A client (SDK/Spec wire, dialect probe)
-│   ├── driver-acp-client/          # ACP stdio client
-│   ├── driver-stdio/               # UAIC/1 NDJSON subprocess driver
-│   ├── driver-http-sse/            # UAIC/1 HTTP+SSE driver
-│   ├── driver-mcp/                 # MCP client driver (rmcp 0.8.5)
-│   ├── memory-task-store/          # in-memory TaskStore (tests/demo)
-│   ├── sqlite-task-store-adapter/  # durable single-node TaskStore
-│   ├── postgres-task-store-adapter/# multi-instance TaskStore
-│   ├── adapterd/                   # composition root / daemon binary
-│   └── adapterctl/                 # installer / service manager CLI
-├── docs/                           # entry docs + design/ (source specs)
-├── tests/                          # contract / integration / fixtures
-├── scripts/                        # check.sh, run-local.sh
-└── deploy/                         # docker-compose.postgres.yaml, systemd unit
+### Option 1 — prebuilt binary
+
+Grab `adapterd` (and `adapterctl`) for your platform from the
+[release page](https://github.com/GG-QandV/agent-connector/releases); each asset has a
+matching `.sha256`:
+
+```bash
+sha256sum -c adapterd-v0.7.2-linux-x86_64.sha256
 ```
+
+TLS is `rustls` and SQLite is vendored through `sqlx`, so **no OpenSSL is required on any
+OS**. Only a normal OS is needed at runtime.
+
+### Option 2 — build from source
+
+```bash
+git clone https://github.com/GG-QandV/agent-connector.git
+cd agent-connector
+cargo build --release -p adapterd -p adapterctl
+# Linux/macOS: ./target/release/adapterd adapter.yaml
+# Windows:     .\target\release\adapterd.exe adapter.yaml
+```
+
+Requires Rust `stable` with `rustfmt` + `clippy` (auto-installed via `rust-toolchain.toml`)
+and a C compiler for `ring`/SQLite codegen — MSVC "Desktop development with C++" on Windows,
+Xcode Command Line Tools on macOS, `gcc` on Linux.
+
+### Option 3 — first run in place
+
+```bash
+cp config/adapter.example.yaml adapter.yaml   # then edit: storage, auth, agents
+./scripts/run-local.sh                        # or: cargo run -p adapterd -- adapter.yaml
+```
+
+`adapterd` creates the SQLite database under `./data/`, spawns the agents declared in
+`adapter.yaml` and runs background retention cleanup. Logs go through `tracing`.
+
+## Configuration
+
+`config/adapter.example.yaml` documents every top-level key:
+
+| Key | Meaning |
+|---|---|
+| `mode` | `local` or `remote` |
+| `storage` | backend choice: `memory`, `sqlite`, `postgres` |
+| `runtime` | concurrency and timeout settings |
+| `auth` | bearer tokens protecting the JSON-RPC endpoint |
+| `retention` | how long finished tasks and events are kept |
+| `agents` | the agents exposed, each with its driver and transport |
+
+Secrets (Postgres DSN, bearer tokens) are never stored in the YAML — `adapterctl` writes them
+to a `.env` file next to the config.
 
 ## Architecture
 
 ![Architecture diagram](docs/architecture.svg)
 
-6 layers: External Clients → Protocol Servers → Core Runtime → Storage → Drivers → Binaries.
+Six layers: External Clients → Protocol Servers → Core Runtime → Storage → Drivers → Binaries.
+Narrative: [docs/architecture.md](docs/architecture.md) ·
+[docs/agent-connector-canonical-architecture.md](docs/agent-connector-canonical-architecture.md) ·
+[docs/streaming-architecture.md](docs/streaming-architecture.md).
 
-## Quick start (SQLite, local)
+### Endpoints
 
-```bash
-cp config/adapter.example.yaml adapter.yaml
-./scripts/check.sh                  # fmt + clippy + test
-cargo run -p adapterd -- adapter.yaml
-```
+| Route | Purpose |
+|---|---|
+| `/healthz` | liveness |
+| `/readyz` | readiness (storage reachable, drivers up) |
+| agent card + JSON-RPC | served by the pinned `a2a-server` SDK (see `Cargo.toml`) |
 
-Adapterd starts, creates `./data/adapter.db`, launches agents from config
-(stdio / HTTP+SSE / MCP transport) and runs background retention-cleanup.
-Logs are written via `tracing`.
+### Crates (21)
 
-## Drivers
+| Group | Crates |
+|---|---|
+| Contracts & core | `adapter-model`, `adapter-store-contract`, `adapter-core` |
+| Protocol servers | `protocol-a2a-mapper`, `protocol-a2a-server`, `protocol-acp-mapper`, `protocol-acp-runtime`, `protocol-anp-profile` |
+| Client drivers | `driver-stdio`, `driver-http-sse`, `driver-a2a-client`, `driver-acp-client`, `driver-mcp`, `driver-anp-client`, `anp-transport` |
+| Storage | `memory-task-store`, `sqlite-task-store-adapter`, `postgres-task-store-adapter` |
+| Binaries | `adapterd` (daemon), `adapterctl` (installer/service manager) |
+| Test support | `anp-test-peer` |
+
+### Drivers
 
 | Driver | Transport | Status |
 |---|---|---|
@@ -62,71 +100,58 @@ Logs are written via `tracing`.
 | `driver-http-sse` | UAIC/1 HTTP+SSE | ready |
 | `driver-a2a-client` | A2A SDK/Spec wire, dialect probe | ready |
 | `driver-acp-client` | ACP stdio client | ready |
-| `driver-mcp` | MCP (rmcp 0.8.5), stdio + HTTP | ready; discovery/invoke/progress/cancel via `CancellationToken`, hot-update skills |
+| `driver-mcp` | MCP (`rmcp` 0.8.5), stdio + HTTP | ready — discovery/invoke/progress/cancel via `CancellationToken`, hot skill update on `tools/list_changed` |
+| `driver-anp-client` | ANP profile transport | P0 outbound (through Phase 5 sign-off) |
 
-`driver-mcp` connects to any MCP server via stdio, discovers tools via
-`list_tools`, invokes them via `send_request_with_option` + `RequestHandle`,
-subscribes to progress events via built-in `ProgressDispatcher`, and supports
-cancel — `RequestHandle` stays inside the spawned task, only `CancellationToken`
-is passed externally to avoid moved-value conflict between `await_response(self)`
-and `cancel(self, ..)`.
+`driver-mcp` keeps the `RequestHandle` inside the spawned task and passes only a
+`CancellationToken` outward, which avoids the moved-value conflict between
+`await_response(self)` and `cancel(self, ..)`.
 
-## Installer: adapterctl
-
-`crates/adapterctl` — installer / service manager (Linux systemd, macOS
-launchd, Windows sc.exe):
+## Installing as a service: `adapterctl`
 
 ```bash
-sudo adapterctl install --storage sqlite --start     # install as service
-sudo adapterctl restart                               # restart
-sudo adapterctl uninstall --purge-data                # remove with data
+adapterctl install [--prefix PATH] [--user NAME] [--storage CHOICE]
+                   [--postgres-dsn DSN] [--confirm-docker] [--docker-network-only]
+                   [--config PATH] [--skip-build] [--start-now]
+adapterctl start | stop | restart
+adapterctl upgrade-postgres <image-tag> [--prefix PATH]
+adapterctl uninstall [--prefix PATH] [--purge-data]
 ```
 
-Managed Docker Postgres installation requires `--confirm-docker`; secrets
-(DSN, bearer tokens) are written only to `.env` next to the config — never in
-`adapter.yaml`. Details: `docs/user-guide.md`.
+Service units: systemd (Linux), launchd (macOS), `sc.exe` (Windows). Managed-Docker Postgres
+refuses to run without `--confirm-docker`. Ready-made unit:
+[`deploy/systemd/adapterd.service`](deploy/systemd/adapterd.service); Postgres compose file:
+[`deploy/docker-compose.postgres.yaml`](deploy/docker-compose.postgres.yaml).
 
-## Design documents
+## Development
 
-Source specs and architecture are in `docs/design/`:
+```bash
+./scripts/check.sh                       # fmt + clippy (-D warnings) + tests
+cargo test --workspace                   # 244 tests at v0.7.2
+cargo run -p adapterd -- adapter.yaml    # run locally
+```
 
-- `adapter_core.rs` — runtime architecture
-- `adapter_core_v2.rs` — module specs
-- `adapter_core_v2_fix.rs` — production NFR
-- `adapter_store_contract.rs` — store contract
-- `adapterd_config.rs` — configuration format
+Test layout: `tests/contract/`, `tests/integration/`, `tests/fixtures/`. ANP message samples:
+`examples/anp/*.json`.
 
-Overview: `docs/architecture.md`. Operations: `docs/operations.md`.
-Protocol compatibility: `docs/protocol-compatibility.md`.
-User guide: `docs/user-guide.md`. Contributing: `docs/contributing.md`.
+## Documentation
 
-## A2A Protocol Strategy 2026
+| Topic | File |
+|---|---|
+| User guide | [docs/user-guide.md](docs/user-guide.md) |
+| ANP user guide (RU) | [docs/anp-user-guide-ru.md](docs/anp-user-guide-ru.md) |
+| Operations | [docs/operations.md](docs/operations.md) |
+| Contributing | [docs/contributing.md](docs/contributing.md) |
+| Protocol compatibility | [docs/protocol-compatibility.md](docs/protocol-compatibility.md) |
+| Streaming wiring | [docs/reliable-task-stream-wiring.md](docs/reliable-task-stream-wiring.md) |
+| ADRs | [docs/adr/](docs/adr/) |
+| JSON schemas | [docs/schemas/](docs/schemas/) |
+| A2A protocol strategy 2026 | **EN** [summary](docs/A2A-protocol-strategy-2026-en.summary.md) · **RU** [summary](docs/A2A-protocol-strategy-2026-ru.summary.md) · **UA** [summary](docs/A2A-protocol-strategy-2026-uk.summary.md) |
 
-Protocol-dialect strategy for the gateway and the adapter (A2A SDK v1.0 = base,
-Spec pre-1.0 = fallback, ACP = deep fallback, ANP — out of scope). Pick a
-language — each opens a short summary linking to the full strategy in that
-language:
+Design specs, review comments and other working material are deliberately **not** in the
+repository: they live locally under `docs/design/` and `docs/marketing/`, both ignored via
+`.gitignore`.
 
-- **EN:** [A2A-protocol-strategy-2026-en.summary.md](docs/A2A-protocol-strategy-2026-en.summary.md)
-- **UA:** [A2A-protocol-strategy-2026-uk.summary.md](docs/A2A-protocol-strategy-2026-uk.summary.md)
-- **RU:** [A2A-protocol-strategy-2026-ru.summary.md](docs/A2A-protocol-strategy-2026-ru.summary.md)
+## License
 
-## Status
-
-Version **0.7.2**. Workspace, crates migrated from flat prototype
-(`adapter_core_v2_fix.rs` → `adapter-core`, DTO → `adapter-model`),
-`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace` all pass.
-
-Implemented: A2A server (`protocol-a2a-server`), ACP runtime
-(`protocol-acp-runtime`, lib; launch deferred), A2A/ACP client drivers
-(`driver-a2a-client` with dialect probe SDK/Spec, `driver-acp-client`), MCP driver
-(`driver-mcp`, rmcp 0.8.5, stdio + HTTP transports, progress/cancel via
-`CancellationToken`, input-schema validation, protocol version check,
-hot-update skills on `tools/list_changed`), installer (`adapterctl`) with
-launchd/sc.exe/systemd layers and graceful shutdown.
-
-Known MCP limitations: hot-update skills on `tools/list_changed`
-implemented (ADR-0001 R1, commit `625545b`), multi-turn `input_required`
-not supported by driver (`provide_input` → error), prompts/resources
-not mapped — see `docs/design/adr-0001-mcp-dynamic-capabilities.md`.
+BSL 1.1 — see [LICENSE.txt](LICENSE.txt).
